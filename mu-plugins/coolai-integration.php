@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: CoolAI Integration
- * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.4.5 安全加固版)
- * Version: 2.4.5
+ * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.4.6 安全加固版)
+ * Version: 2.4.6
  * Author: CoolAI Team
  * Author URI: https://coolai.top
  * 
@@ -102,7 +102,7 @@ class CoolAI_WordPress_Integration {
         add_action('admin_notices', array($this, 'show_admin_notices'));
         
         // 添加调试日志
-        $this->log('CoolAI Integration 已加载 v2.4.5 (安全加固版)', 'INFO');
+        $this->log('CoolAI Integration 已加载 v2.4.6 (安全加固版)', 'INFO');
     }
     
     /**
@@ -128,6 +128,10 @@ class CoolAI_WordPress_Integration {
                 'timestamp' => array(
                     'required' => false,
                     'type' => 'integer'
+                ),
+                'base_revision' => array(
+                    'required' => false,
+                    'type' => 'string'
                 )
             )
         ));
@@ -274,71 +278,17 @@ class CoolAI_WordPress_Integration {
     public function save_data($request) {
         $user_id = get_current_user_id();
         
-        // 速率限制检查
-        $rate_check = $this->check_rate_limit($user_id);
-        if (is_wp_error($rate_check)) {
-            return $rate_check;
-        }
-        
-        // 详细的调试日志
-        $this->log("=== 保存数据请求开始 ===", 'DEBUG');
-        $this->log("用户ID: " . $user_id, 'DEBUG');
-        $this->log("请求方法: " . $request->get_method(), 'DEBUG');
-        $this->log("Content-Type: " . $request->get_header('content_type'), 'DEBUG');
-        
-        // 获取所有可能的参数来源
-        $url_params = $request->get_url_params();
-        $query_params = $request->get_query_params();
-        $body_params = $request->get_body_params();
-        $json_params = $request->get_json_params();
-        
-        $this->log("URL参数: " . json_encode($url_params), 'DEBUG');
-        $this->log("Query参数: " . json_encode($query_params), 'DEBUG');
-        $this->log("Body参数: " . json_encode($body_params), 'DEBUG');
-        $this->log("JSON参数: " . json_encode($json_params), 'DEBUG');
-        
-        // 尝试从meta多个来源获取key
         $key = $request->get_param('key');
-        if (empty($key) && !empty($json_params)) {
-            $key = isset($json_params['key']) ? $json_params['key'] : null;
-        }
-        if (empty($key) && !empty($body_params)) {
-            $key = isset($body_params['key']) ? $body_params['key'] : null;
-        }
-        
-        // 尝试从多个来源获取data
         $data = $request->get_param('data');
-        if (empty($data) && !empty($json_params)) {
-            $data = isset($json_params['data']) ? $json_params['data'] : null;
+        if (!is_array($data)) {
+            return new WP_Error('coolai_invalid_data', '数据格式错误', array('status' => 400));
         }
-        if (empty($data) && !empty($body_params)) {
-            $data = isset($body_params['data']) ? $body_params['data'] : null;
-        }
-        
-        $this->log("解析后的key: " . ($key ?? 'null'), 'DEBUG');
-        $this->log("解析后的data: " . (is_null($data) ? 'null' : 'exists'), 'DEBUG');
-        
-        // 验证key
-        if (empty($key)) {
-            $this->log("错误：key为空", 'ERROR');
-            return new WP_Error(
-                'coolai_missing_key',
-                '缺少参数：key',
-                array('status' => 400)
-            );
-        }
-        
-        // 验证数据
-        if (empty($data)) {
-            return new WP_Error(
-                'coolai_empty_data',
-                '数据不能为空',
-                array('status' => 400)
-            );
-        }
-        
+
         // 数据大小限制
-        $json_data = json_encode($data);
+        $json_data = wp_json_encode($data);
+        if ($json_data === false) {
+            return new WP_Error('coolai_invalid_data', '无法编码同步数据', array('status' => 400));
+        }
         if (strlen($json_data) > self::MAX_DATA_SIZE) {
             return new WP_Error(
                 'coolai_data_too_large',
@@ -347,50 +297,29 @@ class CoolAI_WordPress_Integration {
             );
         }
         
-        // 验证客户端时间戳（防止时间穿越攻击）
-        $client_timestamp = isset($data['timestamp']) ? intval($data['timestamp']) : 0;
-        $current_time = time();
-        $time_diff = abs($current_time - $client_timestamp);
-        
-        // 如果时间差超过24小时，使用服务器时间
-        if ($time_diff > 86400) {
-            $this->log("警告：客户端时间戳异常 (差异: {$time_diff}秒)，使用服务器时间", 'WARNING');
-            $client_timestamp = $current_time;
-        }
-        
-        // 构造存储数据
-        $save_data = array(
-            'data' => $data,
-            'timestamp' => $current_time,
-            'client_timestamp' => $client_timestamp,
-            'version' => '2.4.5',
-            'user_id' => $user_id
-        );
-        
-        // 获取旧数据用于冲突检测
         $meta_key = 'coolai_' . $key;
         $old_data = get_user_meta($user_id, $meta_key, true);
-        
-        // 冲突检测
-        $server_timestamp = isset($old_data['timestamp']) ? intval($old_data['timestamp']) : 0;
-        
-        if ($old_data && $server_timestamp > $client_timestamp) {
-            // 服务器数据更新，尝试智能合并
-            $this->log("检测到冲突：服务器时间戳={$server_timestamp}, 客户端时间戳={$client_timestamp}", 'WARNING');
-            
-            if ($key === 'bookmarks' || $key === 'folders') {
-                // 书签和文件夹数据使用数组合并
-                $merged_data = $this->merge_array_data($old_data['data'], $data);
-                $save_data['data'] = $merged_data;
-                $save_data['merged'] = true;
-                $this->log("数据已智能合并", 'INFO');
-            }
+        $base = $request->get_param('base_revision');
+        if ($base !== null && $base !== $this->data_revision($old_data)) {
+            return new WP_Error('coolai_conflict', '云端已更新，请选择同步方式', array('status' => 409));
         }
-        
-        // 保存到WordPress用户元数据
-        $result = update_user_meta($user_id, $meta_key, $save_data);
-        
+
+        $save_data = array(
+            'data' => $data,
+            'timestamp' => time(),
+            'client_timestamp' => intval($request->get_param('timestamp')),
+            'revision' => wp_generate_uuid4(),
+            'version' => '2.4.6',
+            'user_id' => $user_id
+        );
+        // 用原值作为更新条件，防止并发写入覆盖其他设备的新数据。
+        $result = $old_data
+            ? update_user_meta($user_id, $meta_key, wp_slash($save_data), $old_data)
+            : add_user_meta($user_id, $meta_key, wp_slash($save_data), true);
         if ($result === false) {
+            if (get_user_meta($user_id, $meta_key, true) !== $old_data) {
+                return new WP_Error('coolai_conflict', '云端已更新，请选择同步方式', array('status' => 409));
+            }
             global $wpdb;
             $db_error = $wpdb->last_error;
             $this->log("保存失败：用户={$user_id}, 键={$key}, 错误={$db_error}", 'ERROR');
@@ -418,11 +347,20 @@ class CoolAI_WordPress_Integration {
             'success' => true,
             'key' => $key,
             'timestamp' => $save_data['timestamp'],
-            'merged' => isset($save_data['merged']) ? true : false,
+            'revision' => $save_data['revision'],
+            'merged' => false,
             'size' => strlen($json_data)
         );
     }
     
+    private function data_revision($record) {
+        if (!$record) {
+            return '';
+        }
+        // 旧版记录也要能检测到变化。
+        return $record['revision'] ?? 'legacy-' . hash('sha256', serialize($record));
+    }
+
     /**
      * 记录同步统计
      */
@@ -467,18 +405,23 @@ class CoolAI_WordPress_Integration {
                 'success' => true,
                 'key' => $key,
                 'data' => null,
+                'revision' => '',
                 'timestamp' => 0
             );
         }
         
+        if (!isset($data['data']) || !is_array($data['data'])) {
+            return new WP_Error('coolai_invalid_data', '云端数据格式错误', array('status' => 500));
+        }
         $this->log("获取成功：用户={$user_id}, 键={$key}");
         
         return array(
             'success' => true,
             'key' => $key,
             'data' => $data['data'],
-            'timestamp' => $data['timestamp'],
-            'version' => $data['version']
+            'timestamp' => $data['timestamp'] ?? 0,
+            'revision' => $this->data_revision($data),
+            'version' => $data['version'] ?? ''
         );
     }
     
@@ -613,6 +556,9 @@ class CoolAI_WordPress_Integration {
     public function get_favicon_proxy($request) {
         $domain = $request->get_param('domain');
         $refresh = $request->get_param('refresh');
+        if ($refresh && !current_user_can('manage_options')) {
+            return new WP_Error('coolai_forbidden', '仅管理员可刷新共享图标', array('status' => rest_authorization_required_code()));
+        }
         
         // 清理域名
         $domain = preg_replace('/^https?:\/\//', '', $domain);
@@ -639,15 +585,15 @@ class CoolAI_WordPress_Integration {
             }
         }
         
-        // 1. 优先检查媒体库中手动上传的favicon（最高优先级）
-        if (!$refresh) {
-            $saved_favicon = $this->get_saved_favicon($domain);
-            if ($saved_favicon && !empty($saved_favicon['url'])) {
-                // 设置内存缓存
-                wp_cache_set($cache_key, $saved_favicon['url'], 'coolai_favicons', 12 * HOUR_IN_SECONDS);
-                wp_redirect($saved_favicon['url']);
-                exit;
+        // 优先使用媒体库中的手动图标。
+        $saved_favicon = $this->get_saved_favicon($domain);
+        if ($saved_favicon && !empty($saved_favicon['url'])) {
+            if ($refresh) {
+                return array('success' => true, 'url' => $saved_favicon['url'], 'manual' => true);
             }
+            wp_cache_set($cache_key, $saved_favicon['url'], 'coolai_favicons', 12 * HOUR_IN_SECONDS);
+            wp_redirect($saved_favicon['url']);
+            exit;
         }
         
         // 2. 定义本地存储路径（使用安全的文件名）
@@ -655,6 +601,20 @@ class CoolAI_WordPress_Integration {
         $base_dir = $upload_dir['basedir'] . '/coolai_favicons';
         $base_url = $upload_dir['baseurl'] . '/coolai_favicons';
         $safe_filename = sanitize_file_name($domain) . '.png';
+        $manual = get_option('coolai_manual_icon_' . md5($domain), '');
+        if ($manual && basename($manual) === $manual && is_file($base_dir . '/' . $manual)) {
+            $url = $base_url . '/' . $manual;
+            if ($refresh) {
+                return array('success' => true, 'url' => $url, 'manual' => true);
+            }
+            wp_redirect($url);
+            exit;
+        }
+        // 旧版上传和自动缓存共用文件名，刷新时另存新图标，保留原文件。
+        $auto_filename = sanitize_file_name($domain) . '.auto.png';
+        if (is_file($base_dir . '/' . $auto_filename) || ($refresh && is_file($base_dir . '/' . $safe_filename))) {
+            $safe_filename = $auto_filename;
+        }
         $file_path = $base_dir . '/' . $safe_filename;
         $file_url = $base_url . '/' . $safe_filename;
 
@@ -683,18 +643,7 @@ Deny from all");
             exit;
         }
 
-        // 4. 强制刷新时：先清除媒体库中的旧favicon，再重新抓取
-        if ($refresh) {
-            // 删除媒体库中的手动上传版本
-            $this->delete_saved_favicon($domain);
-            // 删除文件系统缓存
-            if (file_exists($file_path)) {
-                @unlink($file_path);
-            }
-            // 清除内存缓存
-            wp_cache_delete($cache_key, 'coolai_favicons');
-        }
-
+        // 下载成功后才替换自动缓存，保留媒体库中的手动图标。
         // 5. 文件不存在或强制刷新：开始抓取
         // 优先使用 Google S2 (高清)，备用 DuckDuckGo
         $sources = [
@@ -707,8 +656,9 @@ Deny from all");
         $max_size = 512 * 1024; // 最大512KB
 
         foreach ($sources as $source) {
-            $response = wp_remote_get($source, array(
+            $response = wp_safe_remote_get($source, array(
                 'timeout' => 8,
+                'limit_response_size' => 512 * 1024,
                 'sslverify' => true, // 启用SSL验证提高安全性
                 'redirection' => 3,
                 'headers' => array(
@@ -727,11 +677,11 @@ Deny from all");
                     (strpos($content_type, 'image') !== false || strpos($content_type, 'application/octet-stream') !== false)) {
                     
                     // 验证是否真的是图片文件（防止XSS）
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $detected_type = finfo_buffer($finfo, $body);
-                    finfo_close($finfo);
+                    $detected_type = function_exists('finfo_buffer')
+                        ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body)
+                        : (getimagesizefromstring($body)['mime'] ?? '');
                     
-                    if (strpos($detected_type, 'image/') === 0) {
+                    if (in_array($detected_type, array('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon'), true)) {
                         $image_data = $body;
                         $this->log("Favicon下载成功: {$domain} ({$detected_type}, " . strlen($body) . " bytes)");
                         break;
@@ -743,20 +693,30 @@ Deny from all");
         // 4. 保存并服务
         if ($image_data) {
             // 安全保存到本地
-            $bytes_written = @file_put_contents($file_path, $image_data, LOCK_EX);
-            if ($bytes_written !== false) {
+            $temp = tempnam($base_dir, 'coolai-');
+            $bytes_written = $temp ? file_put_contents($temp, $image_data, LOCK_EX) : false;
+            if ($bytes_written === strlen($image_data) && rename($temp, $file_path)) {
                 // 设置文件权限（只读）
                 @chmod($file_path, 0644);
                 // 设置内存缓存
                 wp_cache_set($cache_key, $file_url, 'coolai_favicons', 12 * HOUR_IN_SECONDS);
+                if ($refresh) {
+                    return array('success' => true, 'url' => $file_url);
+                }
                 // 重定向到新保存的本地文件
                 wp_redirect($file_url);
                 exit;
             } else {
+                if ($temp && file_exists($temp)) {
+                    wp_delete_file($temp);
+                }
                 $this->log("Favicon保存失败: {$domain}");
             }
         }
         
+        if ($refresh) {
+            return new WP_Error('coolai_refresh_failed', '获取失败，已保留原图标', array('status' => 502));
+        }
         // 5. 抓取彻底失败：返回默认图标
         // 如果本地有旧文件（即使刷新失败），还是返回旧文件
         if (file_exists($file_path)) {
@@ -778,7 +738,7 @@ Deny from all");
         // 查找对应的附件ID
         $attachment_id = $wpdb->get_var($wpdb->prepare(
             "SELECT post_id FROM {$wpdb->postmeta} 
-            WHERE meta_key = 'coolai_favicon_domain' 
+            WHERE meta_key IN ('coolai_favicon_domain', '_coolai_favicon_domain')
             AND meta_value = %s 
             LIMIT 1",
             $domain
@@ -804,7 +764,7 @@ Deny from all");
         
         $attachment_id = $wpdb->get_var($wpdb->prepare(
             "SELECT post_id FROM {$wpdb->postmeta} 
-            WHERE meta_key = 'coolai_favicon_domain' 
+            WHERE meta_key IN ('coolai_favicon_domain', '_coolai_favicon_domain')
             AND meta_value = %s 
             LIMIT 1",
             $domain
@@ -838,10 +798,11 @@ Deny from all");
         );
         
         foreach ($services as $url) {
-            $response = wp_remote_get($url, array(
+            $response = wp_safe_remote_get($url, array(
                 'timeout' => 8,
+                'limit_response_size' => 512 * 1024,
                 'redirection' => 3,
-                'sslverify' => false,
+                'sslverify' => true,
                 'headers' => array(
                     'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
                 )
@@ -967,9 +928,10 @@ Deny from all");
         }
         
         // 抓取网页
-        $response = wp_remote_get($url, array(
+        $response = wp_safe_remote_get($url, array(
             'timeout' => 10,
-            'sslverify' => false,
+            'limit_response_size' => 2 * MB_IN_BYTES,
+            'sslverify' => true,
             'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'headers' => array(
                 'Accept' => 'text/html,application/xhtml+xml',
@@ -993,7 +955,7 @@ Deny from all");
         $html = wp_remote_retrieve_body($response);
         
         // 检测编码并转换
-        $encoding = mb_detect_encoding($html, array('UTF-8', 'GBK', 'GB2312', 'BIG5', 'ISO-8859-1'), true);
+        $encoding = function_exists('mb_detect_encoding') ? mb_detect_encoding($html, array('UTF-8', 'GBK', 'GB2312', 'BIG5', 'ISO-8859-1'), true) : false;
         if ($encoding && $encoding !== 'UTF-8') {
             $html = mb_convert_encoding($html, 'UTF-8', $encoding);
         }
@@ -1027,7 +989,7 @@ Deny from all");
         }
         
         // 限制描述长度
-        if (mb_strlen($description) > 200) {
+        if (function_exists('mb_strlen') && mb_strlen($description) > 200) {
             $description = mb_substr($description, 0, 200) . '...';
         }
         
@@ -1080,7 +1042,7 @@ Deny from all");
             if (strpos($title, $sep) !== false) {
                 $parts = explode($sep, $title);
                 // 如果分隔后第一部分太短，保留原标题
-                if (mb_strlen($parts[0]) >= 3) {
+                if ((function_exists('mb_strlen') ? mb_strlen($parts[0]) : strlen($parts[0])) >= 3) {
                     $title = trim($parts[0]);
                     break;
                 }

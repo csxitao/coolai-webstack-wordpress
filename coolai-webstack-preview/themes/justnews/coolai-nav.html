@@ -3,7 +3,7 @@
     ========================================
     CoolAI WebStack 导航系统 - WordPress 集成版
     ========================================
-    版本：v2.4.5
+    版本：v2.4.6
     最后更新：2026-07-15
     
     核心功能：
@@ -3101,6 +3101,23 @@
             font-weight: bold;
         }
 
+        .save-notification[data-type="error"] {
+            background: #b42318;
+            box-shadow: 0 4px 20px rgba(180, 35, 24, .25);
+        }
+
+        .save-notification[data-type="error"]::before {
+            content: '!';
+        }
+
+        .save-notification[data-type="info"] {
+            background: #3457a4;
+        }
+
+        .save-notification[data-type="info"]::before {
+            content: '…';
+        }
+
         /* 确认对话框样式 */
         .confirm-modal {
             position: fixed;
@@ -6117,6 +6134,7 @@
 </head>
 
 <body>
+    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.4.6</span>
     <!-- ===== 页面主体内容 ===== -->
     
     <!-- 左上角导航链接：返回CoolAI主页（默认显示房子图标，书签显示时变为Logo）-->
@@ -6975,6 +6993,7 @@
     <script>
         /* ===== 配置管理层 ===== */
         const CONFIG = {
+            VERSION: '2.4.6',
             // 存储键名配置
             STORAGE_KEYS: {
                 WEBSITES: 'bookmarks_websites',
@@ -7517,55 +7536,19 @@
                     localStorage.setItem(this.prefix + key, JSON.stringify(value));
                     return true;
                 } catch (error) {
-                    // 配额超限时尝试清理
                     if (error.name === 'QuotaExceededError') {
-                        console.warn('[Storage] 配额已满，尝试清理旧数据...');
-                        this.cleanup();
-                        // 重试一次
+                        // 只清理可重新下载的图标，保留用户数据和待同步记录。
+                        localStorage.removeItem('coolai_icon_cache');
                         try {
                             localStorage.setItem(this.prefix + key, JSON.stringify(value));
-                            console.log('[Storage] 清理后保存成功');
                             return true;
                         } catch (retryError) {
-                            console.error('[Storage] 清理后仍失败:', retryError);
+                            console.error('本地存储空间不足', retryError);
                             return false;
                         }
                     }
                     logger.error('Storage set error:', error);
                     return false;
-                }
-            }
-            
-            // 清理旧数据（删除最旧的20%）
-            cleanup() {
-                try {
-                    const keys = [];
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const key = localStorage.key(i);
-                        if (key && key.startsWith(this.prefix)) {
-                            keys.push(key);
-                        }
-                    }
-                    
-                    // 按时间戳排序（需要解析数据）
-                    const keysWithTime = keys.map(key => {
-                        try {
-                            const data = JSON.parse(localStorage.getItem(key));
-                            return { key, timestamp: data?.timestamp || 0 };
-                        } catch {
-                            return { key, timestamp: 0 };
-                        }
-                    }).sort((a, b) => a.timestamp - b.timestamp);
-                    
-                    // 删除最旧的20%
-                    const toDelete = Math.max(1, Math.floor(keysWithTime.length * 0.2));
-                    for (let i = 0; i < toDelete; i++) {
-                        localStorage.removeItem(keysWithTime[i].key);
-                    }
-                    
-                    console.log(`[Storage] 已清理 ${toDelete} 个旧条目`);
-                } catch (error) {
-                    console.error('[Storage] 清理失败:', error);
                 }
             }
             
@@ -7624,6 +7607,7 @@
                     this.config.restUrl = window.wpApiSettings.root;
                     this.config.nonce = window.wpApiSettings.nonce;
                     this.config.userId = window.wpApiSettings.userId;
+                    this.userInfo.id = Number(this.config.userId) || 0;
                     this.isLoggedIn = !!window.wpApiSettings.nonce;
                 }
             }
@@ -7831,7 +7815,9 @@
                     
                     if (!response.ok) {
                         const errorData = await response.json().catch(() => ({}));
-                        throw new Error(errorData.message || `HTTP ${response.status}`);
+                        const error = new Error(errorData.message || 'HTTP ' + response.status);
+                        error.status = response.status;
+                        throw error;
                     }
                     
                     return await response.json();
@@ -7857,69 +7843,45 @@
         class DataSync {
             constructor() {
                 this.syncQueue = [];
+                this.conflicts = new Set();
                 this.isSyncing = false;
                 this.isOnline = navigator.onLine;
                 this.lastSyncTime = 0;
-                this.syncDebounceTimer = null;
-                this.retryCount = 0;
+                this.userId = Number(wpIntegration.getUserInfo().id) || 0;
                 this.maxRetries = 3;
-                this.retryDelay = 1000; // 初始重试延迟1秒
-                
-                // 监听在线/离线状态
+                this.retryDelay = 1000;
+                this.syncDebounceTimer = null;
                 window.addEventListener('online', () => {
                     this.isOnline = true;
-                    this.processOfflineQueue(); // 恢复在线时处理离线队列
+                    this.processOfflineQueue();
                     this.processSyncQueue();
                 });
                 window.addEventListener('offline', () => {
                     this.isOnline = false;
                 });
-                
-                // 启动时恢复离线队列
-                if (this.isOnline) {
-                    this.processOfflineQueue();
-                }
+                this.processOfflineQueue();
             }
-            
-            // 保存数据（统一接口）
+
             async save(key, data, options = {}) {
-                const { 
-                    local = true,  // 是否保存到本地
-                    remote = true, // 是否同步到WordPress
-                    immediate = false // 是否立即同步（默认防抖）
-                } = options;
-                
-                // 始终保存到本地存储
-                if (local) {
-                    this.saveLocal(key, data);
+                const { remote = true, immediate = false } = options;
+                const stored = storage.get(key);
+                const revision = options.revision ?? (stored?.userId === this.userId ? stored.revision : '') ?? '';
+                const task = {
+                    key, data: JSON.parse(JSON.stringify(data)), revision,
+                    timestamp: Date.now(), userId: this.userId, retries: 0
+                };
+                this.saveLocal(key, task.data, revision, remote);
+                if (!remote) return;
+                this.enqueueSyncTask(task);
+                if (immediate) {
+                    clearTimeout(this.syncDebounceTimer);
+                    if (!this.isOnline) throw new Error('当前离线，改动已保存在本地');
+                    await this.processSyncQueue();
+                    if (task.error) throw task.error;
+                    if (!task.completed) throw new Error('同步尚未完成，请稍后重试');
                 }
-                
-                // 如果需要远程同步
-                if (remote) {
-                    const syncTask = {
-                        key,
-                        data,
-                        timestamp: Date.now(),
-                        retries: 0
-                    };
-                    
-                    if (!this.isOnline) {
-                        // 离线状态：将任务持久化到 localStorage 的同步队列中
-                        this.pushToOfflineQueue(syncTask);
-                        console.log(`离线状态，${key} 已加入离线队列`);
-                        return Promise.resolve();
-                    }
-                    
-                    if (immediate) {
-                        return this.syncToWordPress(syncTask);
-                    } else {
-                        this.enqueueSyncTask(syncTask);
-                    }
-                }
-                
-                return Promise.resolve();
             }
-            
+
             // 加载数据（统一接口）
             async load(key, options = {}) {
                 const { 
@@ -7930,11 +7892,10 @@
                 // 如果在线且优先远程
                 if (this.isOnline && preferRemote) {
                     try {
-                        const remoteData = await this.loadFromWordPress(key);
-                        if (remoteData !== null) {
-                            // 成功从WordPress加载，同步到本地
-                            this.saveLocal(key, remoteData);
-                            return remoteData;
+                        const remote = await this.readRemote(key);
+                        if (remote.data !== null && !storage.get(key)) {
+                            this.saveLocal(key, remote.data, remote.revision);
+                            return remote.data;
                         }
                     } catch (error) {
                         console.warn(`从WordPress加载${key}失败:`, error);
@@ -7950,23 +7911,14 @@
             }
             
             // 保存到本地存储
-            saveLocal(key, data) {
-                try {
-                    const dataWithMeta = {
-                        data: data,
-                        timestamp: Date.now(),
-                        version: '1.0'
-                    };
-                    storage.set(key, dataWithMeta);
-                    logger.debug(`✅ 本地保存成功: ${key}`, { 
-                        dataSize: JSON.stringify(data).length,
-                        timestamp: new Date().toLocaleTimeString()
-                    });
-                } catch (error) {
-                    logger.error(`❌ 本地保存${key}失败:`, error);
-                }
+            saveLocal(key, data, revision = '', pending = false) {
+                const record = {
+                    data, revision, pending, userId: this.userId,
+                    timestamp: Date.now(), version: CONFIG.VERSION
+                };
+                if (!storage.set(key, record)) throw new Error('本地存储空间不足，请先导出备份');
             }
-            
+
             // 从本地存储加载
             loadLocal(key) {
                 try {
@@ -7984,121 +7936,112 @@
             
             // 添加同步任务到队列（带防抖）
             enqueueSyncTask(task) {
-                // 清除之前的防抖定时器
-                if (this.syncDebounceTimer) {
-                    clearTimeout(this.syncDebounceTimer);
+                const index = this.syncQueue.findIndex(item => item.key === task.key);
+                if (index >= 0) this.syncQueue[index] = task;
+                else this.syncQueue.push(task);
+                clearTimeout(this.syncDebounceTimer);
+                if (this.isOnline) {
+                    this.syncDebounceTimer = setTimeout(() => this.processSyncQueue(), 500);
                 }
-                
-                // 查找队列中是否已有相同key的任务
-                const existingIndex = this.syncQueue.findIndex(t => t.key === task.key);
-                if (existingIndex !== -1) {
-                    // 替换为最新的任务
-                    this.syncQueue[existingIndex] = task;
-                } else {
-                    this.syncQueue.push(task);
-                }
-                
-                // 防抖：500ms后执行同步
-                this.syncDebounceTimer = setTimeout(() => {
-                    this.processSyncQueue();
-                }, 500);
             }
-            
-            // 处理同步队列
-            async processSyncQueue() {
-                if (this.isSyncing || !this.isOnline || this.syncQueue.length === 0) {
-                    return;
-                }
-                
+
+            processSyncQueue() {
+                if (this.isSyncing) return this.running;
+                if (!this.isOnline || !this.syncQueue.length) return;
                 this.isSyncing = true;
-                
-                while (this.syncQueue.length > 0) {
+                this.running = this.drainQueue().finally(() => {
+                    this.isSyncing = false;
+                });
+                return this.running;
+            }
+
+            async drainQueue() {
+                while (this.isOnline && this.syncQueue.length) {
                     const task = this.syncQueue[0];
-                    
                     try {
-                        await this.syncToWordPress(task);
-                        // 同步成功，移除任务
-                        this.syncQueue.shift();
-                        this.retryCount = 0;
-                    } catch (error) {
-                        console.error('同步到WordPress失败:', error);
-                        
-                        // 重试逻辑
-                        task.retries = (task.retries || 0) + 1;
-                        if (task.retries >= this.maxRetries) {
-                            // 达到最大重试次数，放弃该任务
-                            console.error(`任务${task.key}达到最大重试次数，已放弃`);
-                            this.syncQueue.shift();
-                            eventBus.emit('syncFailed', { key: task.key, error });
-                        } else {
-                            // 指数退避重试
-                            const delay = this.retryDelay * Math.pow(2, task.retries - 1);
-                            await Utils.delay(delay);
+                        // 旧版设置不含版本号，先核对云端，只在偏好一致时补记版本。
+                        if (task.key === CONFIG.STORAGE_KEYS.SETTINGS && !task.revision) {
+                            const remote = await this.readRemote(task.key);
+                            if (this.syncQueue[0] !== task) continue;
+                            if (remote.data !== null) {
+                                const { currentCategory: localTab, ...local } = task.data;
+                                const { currentCategory: remoteTab, ...cloud } = remote.data;
+                                const matches = Object.keys(local).every(key => local[key] === cloud[key])
+                                    && Object.keys(cloud).every(key => cloud[key] === local[key]);
+                                if (!matches) throw Object.assign(new Error('云端设置已更新'), { status: 409 });
+                                this.saveLocal(task.key, local, remote.revision);
+                                this.syncQueue.shift();
+                                task.completed = true;
+                                continue;
+                            }
                         }
-                        break; // 失败后跳出，等待下次重试
+                        const result = await this.syncToWordPress(task);
+                        const current = this.syncQueue[0];
+                        const stored = storage.get(task.key);
+                        if (stored?.userId !== this.userId || !stored.pending ||
+                            JSON.stringify(stored.data) !== JSON.stringify(current.data)) {
+                            // 其他标签页已更新本地内容，保留新记录。
+                            this.syncQueue.shift();
+                            continue;
+                        }
+                        if (current === task) {
+                            this.saveLocal(task.key, task.data, result.revision);
+                            this.syncQueue.shift();
+                            this.conflicts.delete(task.key);
+                            task.completed = true;
+                        } else if (current.revision === task.revision) {
+                            // 请求期间又有编辑，新任务沿用刚确认的云端版本。
+                            current.revision = result.revision;
+                            this.saveLocal(current.key, current.data, result.revision, true);
+                        }
+                    } catch (error) {
+                        if (this.syncQueue[0] !== task) continue;
+                        task.retries++;
+                        if (error.status === 409 || task.retries >= this.maxRetries) {
+                            task.error = error;
+                            this.syncQueue.shift();
+                            if (error.status !== 409 || !this.conflicts.has(task.key)) {
+                                eventBus.emit('syncFailed', { key: task.key, error });
+                            }
+                            if (error.status === 409) this.conflicts.add(task.key);
+                            continue;
+                        }
+                        await Utils.delay(this.retryDelay * Math.pow(2, task.retries - 1));
                     }
                 }
-                
-                this.isSyncing = false;
             }
-            
-            // 同步到WordPress
+
             async syncToWordPress(task) {
-                // 检查是否登录WordPress
-                if (!wpIntegration.checkLoginStatus()) {
-                    throw new Error('未登录WordPress');
-                }
-                
+                if (!wpIntegration.checkLoginStatus()) throw new Error('请先登录');
                 const result = await wpIntegration.restRequest('/coolai/v1/sync', {
                     method: 'POST',
                     body: JSON.stringify({
-                        key: task.key,
-                        data: task.data,
-                        timestamp: task.timestamp
+                        key: task.key, data: task.data, timestamp: task.timestamp,
+                        base_revision: task.revision
                     })
                 });
-                
+                if (!result.success || !result.revision) throw new Error('云端未确认保存');
                 this.lastSyncTime = Date.now();
                 eventBus.emit('syncSuccess', { key: task.key, timestamp: this.lastSyncTime });
-                
                 return result;
             }
-            
-            // 将任务添加到离线队列（持久化）
-            pushToOfflineQueue(task) {
-                let queue = storage.get('offline_sync_queue', []);
-                
-                // 检查是否已存在相同key的任务
-                const existingIndex = queue.findIndex(t => t.key === task.key);
-                if (existingIndex !== -1) {
-                    // 更新为最新数据
-                    queue[existingIndex] = task;
-                } else {
-                    queue.push(task);
-                }
-                
-                storage.set('offline_sync_queue', queue);
+
+            syncKeys() {
+                const { WEBSITES, CATEGORIES, CATEGORY_ORDER, SETTINGS } = CONFIG.STORAGE_KEYS;
+                return [WEBSITES, CATEGORIES, CATEGORY_ORDER, SETTINGS];
             }
-            
-            // 处理离线队列（恢复在线时调用）
-            async processOfflineQueue() {
-                const queue = storage.get('offline_sync_queue', []);
-                
-                if (queue.length === 0) {
-                    return;
+
+            processOfflineQueue() {
+                if (!wpIntegration.checkLoginStatus() || !this.isOnline) return;
+                for (const key of this.syncKeys()) {
+                    const record = storage.get(key);
+                    if (record?.pending && record.userId === this.userId &&
+                        !this.syncQueue.some(task => task.key === key)) {
+                        this.enqueueSyncTask({ ...record, key, retries: 0 });
+                    }
                 }
-                
-                console.log(`处理离线队列: ${queue.length} 个任务`);
-                
-                // 将离线队列中的任务移到同步队列
-                for (const task of queue) {
-                    this.enqueueSyncTask(task);
-                }
-                
-                // 清空离线队列
-                storage.remove('offline_sync_queue');
             }
-            
+
             // 请求间隔控制（避免触发速率限制）
             _lastRequestTime = 0;
             _requestInterval = 500; // 请求最小间隔500ms
@@ -8115,77 +8058,27 @@
             }
             
             // 从WordPress加载数据
-            async loadFromWordPress(key) {
-                // 检查是否登录WordPress
-                if (!wpIntegration.checkLoginStatus()) {
-                    return null;
-                }
-                
-                // 等待请求间隔
+            async readRemote(key) {
+                if (!wpIntegration.checkLoginStatus()) throw new Error('请先登录');
                 await this._waitForRequestSlot();
-                
-                try {
-                    const result = await wpIntegration.restRequest(`/coolai/v1/sync?key=${encodeURIComponent(key)}`, {
-                        method: 'GET'
-                    });
-                    
-                    return result.data || null;
-                } catch (error) {
-                    console.error('从WordPress加载失败:', error);
-                    return null;
-                }
-            }
-            
-            // 冲突解决：基于时间戳的智能合并
-            resolveConflict(localData, remoteData, key) {
-                const localTime = localData?.timestamp || 0;
-                const remoteTime = remoteData?.timestamp || 0;
-                
-                // 如果是数组数据（如网站列表），尝试智能合并
-                if (key.includes('websites') && Array.isArray(localData?.data) && Array.isArray(remoteData?.data)) {
-                    return this.mergeArrayData(localData.data, remoteData.data, localTime, remoteTime);
-                }
-                
-                // 默认：选择时间戳更新的数据
-                return localTime > remoteTime ? localData : remoteData;
-            }
-            
-            // 智能合并数组数据
-            mergeArrayData(localArray, remoteArray, localTime, remoteTime) {
-                const merged = [];
-                const idMap = new Map();
-                
-                // 先添加所有本地数据
-                localArray.forEach(item => {
-                    if (item.id) {
-                        idMap.set(item.id, { ...item, _source: 'local' });
-                    }
+                const result = await wpIntegration.restRequest('/coolai/v1/sync?key=' + encodeURIComponent(key), {
+                    cache: 'no-store'
                 });
-                
-                // 合并远程数据
-                remoteArray.forEach(item => {
-                    if (item.id) {
-                        if (idMap.has(item.id)) {
-                            // ID冲突，比较时间戳或其他属性
-                            const local = idMap.get(item.id);
-                            // 简单策略：保留两者，让用户后续处理
-                            // 或者根据更新时间选择
-                            idMap.set(item.id, item); // 这里选择远程数据
-                        } else {
-                            idMap.set(item.id, { ...item, _source: 'remote' });
-                        }
-                    }
-                });
-                
-                return Array.from(idMap.values());
+                if (!result.success || result.key !== key || typeof result.revision !== 'string' ||
+                    (result.data !== null && typeof result.data !== 'object')) {
+                    throw new Error('云端数据格式错误，请检查插件版本');
+                }
+                return result;
             }
-            
-            // 获取同步状态
+
             getSyncStatus() {
                 return {
                     isOnline: this.isOnline,
                     isSyncing: this.isSyncing,
-                    queueLength: this.syncQueue.length,
+                    queueLength: this.syncKeys().filter(key => {
+                        const item = storage.get(key);
+                        return item?.pending && item.userId === this.userId;
+                    }).length,
                     lastSyncTime: this.lastSyncTime
                 };
             }
@@ -8264,6 +8157,10 @@
                 // 监听同步失败事件
                 eventBus.on('syncFailed', (data) => {
                     this.updateSyncStatusBadge('offline');
+                    const message = data.key === CONFIG.STORAGE_KEYS.SETTINGS && data.error.status === 409
+                        ? '云端设置已更新，当前设置已保存在本机'
+                        : data.error.message + '，改动已保存在本地';
+                    this.showSaveNotification(message, 'error');
                 });
                 
                 // 初始状态
@@ -8412,71 +8309,100 @@
             // 执行同步操作
             async performSync(mode) {
                 this.showSaveNotification('正在同步...', 'info');
-                
                 try {
-                    if (mode === 'merge') {
-                        // 智能合并：从云端加载，与本地合并
-                        const remoteWebsites = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.WEBSITES);
-                        const remoteCategories = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.CATEGORIES);
-                        
-                        if (remoteWebsites) {
-                            // 合并网站数据
-                            const mergedWebsites = this.mergeWebsiteData(this.state.websites, remoteWebsites);
-                            this.state.websites = mergedWebsites;
-                            this.saveWebsites();
+                    const snapshot = await this.readCloudSnapshot();
+                    const { WEBSITES, CATEGORIES, CATEGORY_ORDER } = CONFIG.STORAGE_KEYS;
+                    if (mode === 'cloudToLocal') {
+                        if (Object.values(snapshot).some(record => record.data === null)) {
+                            throw new Error('云端备份不完整，请检查书签、分类和排序');
                         }
-                        
-                        if (remoteCategories) {
-                            // 合并分类数据
-                            const mergedCategories = { ...remoteCategories, ...this.state.categories };
-                            this.state.categories = mergedCategories;
-                            this.saveCategories();
-                        }
-                        
-                        this.renderWebsites();
-                        this.restoreCustomCategories();
-                        this.showSaveNotification('智能合并完成！', 'success');
-                        
-                    } else if (mode === 'localToCloud') {
-                        // 本地覆盖云端
-                        await dataSync.save(CONFIG.STORAGE_KEYS.WEBSITES, this.state.websites, { local: true, remote: true, immediate: true });
-                        await dataSync.save(CONFIG.STORAGE_KEYS.CATEGORIES, this.state.categories, { local: true, remote: true, immediate: true });
-                        await dataSync.save(CONFIG.STORAGE_KEYS.CATEGORY_ORDER, this.state.categoryOrder, { local: true, remote: true, immediate: true });
-                        this.showSaveNotification('已将本地数据上传到云端', 'success');
-                        
-                    } else if (mode === 'cloudToLocal') {
-                        // 云端覆盖本地
-                        const remoteWebsites = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.WEBSITES);
-                        const remoteCategories = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.CATEGORIES);
-                        const remoteCategoryOrder = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.CATEGORY_ORDER);
-                        
-                        if (remoteWebsites) {
-                            this.state.websites = remoteWebsites;
-                            dataSync.saveLocal(CONFIG.STORAGE_KEYS.WEBSITES, remoteWebsites);
-                        }
-                        
-                        if (remoteCategories) {
-                            this.state.categories = remoteCategories;
-                            dataSync.saveLocal(CONFIG.STORAGE_KEYS.CATEGORIES, remoteCategories);
-                        }
-                        
-                        if (remoteCategoryOrder) {
-                            this.state.categoryOrder = remoteCategoryOrder;
-                            dataSync.saveLocal(CONFIG.STORAGE_KEYS.CATEGORY_ORDER, remoteCategoryOrder);
-                        }
-                        
-                        this.restoreCustomCategories();
-                        this.restoreCategoryOrder();
-                        this.renderWebsites();
-                        this.updateAllCategoryCounts();
+                        this.applyCloudSnapshot(snapshot);
                         this.showSaveNotification('已从云端恢复数据', 'success');
+                        return;
                     }
+                    if (mode === 'merge') {
+                        this.state.websites = this.mergeWebsiteData(this.state.websites, snapshot[WEBSITES].data || {});
+                        this.state.categories = { ...snapshot[CATEGORIES].data, ...this.state.categories };
+                        this.refreshCategoryTabs();
+                        this.renderWebsites();
+                    }
+                    const values = {
+                        [WEBSITES]: this.state.websites,
+                        [CATEGORIES]: this.state.categories,
+                        [CATEGORY_ORDER]: this.state.categoryOrder
+                    };
+                    for (const key of Object.keys(values)) {
+                        await dataSync.save(key, values[key], {
+                            immediate: true, revision: snapshot[key].revision
+                        });
+                    }
+                    this.showSaveNotification(mode === 'merge' ? '智能合并完成！' : '已将本地数据上传到云端', 'success');
                 } catch (error) {
                     console.error('同步失败:', error);
-                    this.showSaveNotification('同步失败: ' + error.message, 'error');
+                    this.showSaveNotification('同步失败：' + error.message, 'error');
                 }
             }
-            
+
+            async readCloudSnapshot() {
+                const { WEBSITES, CATEGORIES, CATEGORY_ORDER } = CONFIG.STORAGE_KEYS;
+                const labels = { [WEBSITES]: '书签', [CATEGORIES]: '分类', [CATEGORY_ORDER]: '排序' };
+                const keys = Object.keys(labels);
+                const before = keys.map(key => localStorage.getItem(storage.prefix + key));
+                const snapshot = {};
+                for (const key of keys) {
+                    try {
+                        snapshot[key] = await dataSync.readRemote(key);
+                    } catch (error) {
+                        throw new Error('读取云端' + labels[key] + '失败：' + error.message);
+                    }
+                }
+                const websites = snapshot[WEBSITES].data;
+                const categories = snapshot[CATEGORIES].data;
+                const order = snapshot[CATEGORY_ORDER].data;
+                if (websites !== null && categories !== null) {
+                    this.validateImportedData({ websites, categories, categoryOrder: order });
+                    snapshot[CATEGORIES].data = Object.fromEntries(Object.entries(categories)
+                        .map(([id, value]) => [id, typeof value === 'string' ? value : value.name]));
+                } else if ((websites && !Object.values(websites).every(Array.isArray)) ||
+                    (categories && !Object.values(categories).every(name => typeof name === 'string'))) {
+                    throw new Error('云端数据格式错误');
+                }
+                if (order !== null && (!Array.isArray(order) ||
+                    order.some(item => typeof item !== 'string' && typeof item?.id !== 'string'))) {
+                    throw new Error('排序格式错误');
+                }
+                if (keys.some((key, index) => before[index] !== localStorage.getItem(storage.prefix + key) ||
+                    dataSync.syncQueue.some(task => task.key === key))) {
+                    throw new Error('本地数据正在更新，请稍后重试');
+                }
+                return snapshot;
+            }
+
+            applyCloudSnapshot(snapshot) {
+                const { WEBSITES, CATEGORIES, CATEGORY_ORDER } = CONFIG.STORAGE_KEYS;
+                const previous = new Map();
+                try {
+                    for (const [key, record] of Object.entries(snapshot)) {
+                        if (record.data === null) continue;
+                        const name = storage.prefix + key;
+                        previous.set(name, localStorage.getItem(name));
+                        dataSync.saveLocal(key, record.data, record.revision);
+                    }
+                } catch (error) {
+                    for (const [name, value] of previous) {
+                        if (value === null) localStorage.removeItem(name);
+                        else localStorage.setItem(name, value);
+                    }
+                    throw error;
+                }
+                if (snapshot[WEBSITES].data !== null) this.state.websites = snapshot[WEBSITES].data;
+                if (snapshot[CATEGORIES].data !== null) this.state.categories = this.loadCategories();
+                if (snapshot[CATEGORY_ORDER].data !== null) this.state.categoryOrder = this.loadCategoryOrder();
+                this.refreshCategoryTabs();
+                this.renderWebsites();
+                this.updateAllCategoryCounts();
+            }
+
             // 合并网站数据（智能合并）
             mergeWebsiteData(localData, remoteData) {
                 const merged = { ...localData };
@@ -8528,6 +8454,8 @@
                 
                 this.updateUI();         // 更新用户界面
                 
+                this.loadIconCache();
+                this.loadIconFailureCache();
                 this.renderWebsites();   // 渲染网站列表
                 this.setupKeyboardShortcuts(); // 设置快捷键
                 
@@ -8539,16 +8467,11 @@
                 // 异步从WordPress加载数据（如果可用）
                 this.loadWebsitesAsync().catch(error => {
                     console.error('异步加载网站数据失败:', error);
+                    this.showSaveNotification(error.message + '，已保留本地数据', 'error');
                 });
                 
                 // 📥 加载持久化的图标缓存
-                this.loadIconCache();
-                this.loadIconFailureCache();
-                
-                // ✨ 新增：检查登录后的数据合并（延迟执行，确保DOM已完成）
-                timerManager.setTimeout(async () => {
-                    await this.handleLoginDataMerge();
-                }, 500, 'dataMergeCheck');
+
                 
                 // 🎯 创建图标缓存保存的防抖函数（避免频繁写入）
                 let saveIconCacheTimer = null;
@@ -8871,132 +8794,6 @@
                     }
                 }
                 return count;
-            }
-            
-            // 合并本地和云端数据
-            async mergeLocalAndRemoteData(localData) {
-                try {
-                    this.showSaveNotification('⏳ 正在合并数据...', 'info');
-                    
-                    // 1. 加载云端数据
-                    const remoteWebsites = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.WEBSITES) || {};
-                    
-                    // 2. 智能合并（按URL去重，保留最新数据）
-                    const mergedWebsites = this.smartMergeWebsites(localData.websites, remoteWebsites);
-                    
-                    // 3. 保存合并后的数据
-                    this.state.websites = mergedWebsites;
-                    await dataSync.save(CONFIG.STORAGE_KEYS.WEBSITES, mergedWebsites, {
-                        local: true,
-                        remote: true,
-                        immediate: true
-                    });
-                    
-                    // 4. 重新渲染
-                    this.renderWebsites();
-                    this.updateAllCategoryCounts();
-                    
-                    this.showSaveNotification('✅ 数据合并成功', 'success');
-                    console.log('[数据合并] 成功合并本地和云端数据');
-                } catch (error) {
-                    console.error('[数据合并] 失败:', error);
-                    this.showSaveNotification('❌ 合并失败，请重试', 'error');
-                }
-            }
-            
-            // 智能合并网站数据（去重）
-            smartMergeWebsites(localWebsites, remoteWebsites) {
-                const merged = {};
-                const urlMap = new Map(); // 用于去重
-                
-                // 1. 先添加云端数据
-                for (const [category, websites] of Object.entries(remoteWebsites)) {
-                    if (!Array.isArray(websites)) continue;
-                    
-                    merged[category] = [];
-                    websites.forEach(site => {
-                        if (site.url) {
-                            urlMap.set(site.url, { ...site, category });
-                            merged[category].push(site);
-                        }
-                    });
-                }
-                
-                // 2. 合并本地数据（URL重复时保留本地版本）
-                for (const [category, websites] of Object.entries(localWebsites)) {
-                    if (!Array.isArray(websites)) continue;
-                    
-                    if (!merged[category]) {
-                        merged[category] = [];
-                    }
-                    
-                    websites.forEach(site => {
-                        if (site.url) {
-                            if (urlMap.has(site.url)) {
-                                // URL重复，用本地版本替换
-                                const existingCategory = urlMap.get(site.url).category;
-                                const index = merged[existingCategory].findIndex(s => s.url === site.url);
-                                if (index !== -1) {
-                                    merged[existingCategory][index] = site;
-                                }
-                            } else {
-                                // 新网站，直接添加
-                                urlMap.set(site.url, { ...site, category });
-                                merged[category].push(site);
-                            }
-                        }
-                    });
-                }
-                
-                return merged;
-            }
-            
-            // 用本地数据覆盖云端
-            async overwriteRemoteWithLocal(localData) {
-                try {
-                    this.showSaveNotification('⏳ 正在上传本地数据...', 'info');
-                    
-                    // 直接使用本地数据
-                    this.state.websites = localData.websites;
-                    
-                    // 强制同步到云端
-                    await dataSync.save(CONFIG.STORAGE_KEYS.WEBSITES, this.state.websites, {
-                        local: true,
-                        remote: true,
-                        immediate: true
-                    });
-                    
-                    // 重新渲染
-                    this.renderWebsites();
-                    this.updateAllCategoryCounts();
-                    
-                    this.showSaveNotification('✅ 本地数据已上传到云端', 'success');
-                    console.log('[数据覆盖] 成功用本地数据替换云端');
-                } catch (error) {
-                    console.error('[数据覆盖] 失败:', error);
-                    this.showSaveNotification('❌ 上传失败，请重试', 'error');
-                }
-            }
-            
-            // 丢弃本地数据
-            discardLocalData() {
-                try {
-                    // 清空本地存储中的网站数据
-                    localStorage.removeItem('bookmarks_websites');
-                    localStorage.removeItem('bookmarks_categories');
-                    
-                    // 重新加载云端数据
-                    this.loadWebsitesAsync().then(() => {
-                        this.renderWebsites();
-                        this.updateAllCategoryCounts();
-                        this.showSaveNotification('✅ 已丢弃本地数据，使用云端数据', 'success');
-                    });
-                    
-                    console.log('[数据处理] 已丢弃本地数据');
-                } catch (error) {
-                    console.error('[数据处理] 丢弃失败:', error);
-                    this.showSaveNotification('❌ 操作失败，请重试', 'error');
-                }
             }
             
             // ===== 工具方法委托 =====
@@ -11023,7 +10820,7 @@
                             <div class="card-menu-container-compact">
                                 <button class="card-menu-trigger-compact" onclick="event.stopPropagation(); const menu = this.parentElement; menu.classList.toggle('menu-open'); if(!menu.classList.contains('menu-open')){menu.classList.remove('menu-active');}">⋮</button>
                                 <div class="card-menu-actions-compact">
-                                    <button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" data-tooltip="刷新图标" onclick="event.stopPropagation(); app.refreshWebsiteIcon('${this.escapeJsString(item.id)}', '${this.escapeJsString(item.url)}');">🔄</button>
+                                    <button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" data-tooltip="刷新图标" onclick="event.stopPropagation(); app.refreshWebsiteIcon('${this.escapeJsString(item.id)}', '${this.escapeJsString(item.url)}', this);">🔄</button>
                                     <button class="card-action-btn-compact" data-action="delete" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="删除" onclick="event.stopPropagation(); app.deleteWebsiteFromFolder('${this.escapeJsString(folderId)}', '${this.escapeJsString(item.id)}');">🗑️</button>
                                     <button class="card-action-btn-compact" data-action="edit" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="修改" onclick="event.stopPropagation(); app.editWebsite('${this.escapeJsString(item.id)}');">✏️</button>
                                     <button class="card-action-btn-compact" data-action="copy" data-url="${this.escapeHtml(item.url)}" data-tooltip="复制" onclick="event.stopPropagation(); app.copyWebsiteUrl('${this.escapeJsString(item.url)}');">📋</button>
@@ -11816,7 +11613,7 @@
                 this.state.currentCategory = snapshot.currentCategory && this.state.categories[snapshot.currentCategory]
                     ? snapshot.currentCategory
                     : (this.getOrderedCategoryIds()[0] || 'ai');
-                this.state.selectedWebsites.clear();
+                this.refreshCategoryTabs();
 
                 this.saveCategories();
                 this.saveWebsites();
@@ -12131,7 +11928,7 @@
             // 数据导入导出
             exportData() {
                 const data = {
-                    version: '2.4.5',
+                    version: CONFIG.VERSION,
                     exportDate: new Date().toISOString(),
                     websites: this.state.websites,
                     categories: this.state.categories,
@@ -12174,13 +11971,13 @@
 
             normalizeImportedData(rawData) {
                 const isObject = (value) => value && typeof value === 'object' && !Array.isArray(value);
-                const unwrap = (value) => isObject(value) && isObject(value.data) ? value.data : value;
+                const unwrap = value => isObject(value) && (isObject(value.data) || Array.isArray(value.data)) ? value.data : value;
                 const source = unwrap(rawData);
                 if (!isObject(source)) return source;
 
                 const websites = unwrap(source.websites || source.bookmarks_websites || source.coolai_bookmarks_websites);
                 const categories = unwrap(source.categories || source.bookmarks_categories || source.coolai_bookmarks_categories);
-                const categoryOrder = unwrap(source.categoryOrder || source.category_order || source.bookmarks_categoryOrder || source.coolai_bookmarks_categoryOrder);
+                const categoryOrder = unwrap(source.categoryOrder || source.category_order || source.bookmarks_categoryOrder || source.coolai_categoryOrder || source.coolai_bookmarks_categoryOrder);
 
                 return {
                     ...source,
@@ -12225,7 +12022,8 @@
                         }
                     });
                 });
-                if (data.categoryOrder && !Array.isArray(data.categoryOrder)) {
+                if (data.categoryOrder != null && (!Array.isArray(data.categoryOrder) ||
+                    data.categoryOrder.some(item => typeof item !== 'string' && typeof item?.id !== 'string'))) {
                     throw new Error('分类排序数据异常');
                 }
                 return true;
@@ -12255,11 +12053,7 @@
                             type: 'warning',
                             onConfirm: () => {
                                 const categoryIds = Object.keys(data.categories);
-                                const importedOrder = Array.isArray(data.categoryOrder) ? data.categoryOrder : [];
-                                const normalizedOrder = [
-                                    ...importedOrder.filter(id => categoryIds.includes(id)),
-                                    ...categoryIds.filter(id => !importedOrder.includes(id))
-                                ];
+                                const normalizedOrder = this.normalizeCategoryOrder(data.categoryOrder, categoryIds);
                                 const normalizedWebsites = { ...data.websites };
                                 categoryIds.forEach(id => {
                                     if (!Array.isArray(normalizedWebsites[id])) {
@@ -12269,8 +12063,10 @@
 
                                 // 导入数据
                                 this.state.websites = normalizedWebsites;
-                                this.state.categories = data.categories;
+                                this.state.categories = Object.fromEntries(Object.entries(data.categories)
+                                    .map(([id, value]) => [id, typeof value === 'string' ? value : value.name]));
                                 this.state.categoryOrder = normalizedOrder;
+                                this.refreshCategoryTabs();
                                 
                                 if (data.searchHistory) {
                                     this.searchHistory = data.searchHistory;
@@ -12453,8 +12249,9 @@
                 this.updateCategoryUI();
                 this.renderWebsites();
                 this.renderSidebarFloatMenu();
-                this.saveSettings();
-                
+                // 分类跳转只记录本机位置，避免触发整份设置的云端写入。
+                this.saveCurrentCategory();
+
                 const section = document.getElementById(`category-section-${category}`);
                 if (section) {
                     const topbar = document.getElementById('topNavbar');
@@ -12767,14 +12564,13 @@
             }
 
             renderCategoryTabsFromState() {
-                const defaultCategories = ['ai', 'news', 'shopping', 'entertainment', 'tools'];
                 const navbarAddBtn = document.querySelector('#navbarCategories .add-category-btn');
                 if (!navbarAddBtn) return;
 
                 Object.keys(this.state.categories || {})
-                    .filter(id => !defaultCategories.includes(id))
                     .forEach(categoryId => {
-                        const existingTab = document.querySelector(`#navbarCategories [data-category="${categoryId}"]`);
+                        const existingTab = Array.from(document.querySelectorAll('#navbarCategories .category-tab'))
+                            .find(tab => tab.dataset.category === categoryId);
                         if (!existingTab) {
                             const categoryTab = document.createElement('div');
                             categoryTab.className = 'category-tab';
@@ -13110,7 +12906,7 @@
                 const staticUrl = candidates[0] || '';
                 const cachedUrl = this.iconCache.get(normalized);
                 if (cachedUrl && cachedUrl !== this.getDefaultIconUrl()) {
-                    if (staticUrl && !this.isServerStaticIconUrl(cachedUrl)) {
+                    if (staticUrl && !this.isServerStaticIconUrl(cachedUrl) && !cachedUrl.includes('t=')) {
                         return {
                             url: staticUrl,
                             allowApiFallback: true
@@ -13542,84 +13338,28 @@
                 this.closeConfirmModal();
             }
 
-            // 自动获取网站信息（使用WordPress后端API）
+            // 单个添加、批量添加和粘贴添加共用同一个入口。
             async fetchWebsiteInfo(url) {
                 const domain = this.extractDomain(url);
-                
-                try {
-                    // 优先使用WordPress后端API获取网页元数据
-                    if (window.wpConfig && window.wpConfig.restUrl && wpIntegration.checkLoginStatus()) {
-                        try {
-                            const apiUrl = `${window.wpConfig.restUrl}coolai/v1/fetch-meta?url=${encodeURIComponent(url)}`;
-                            const response = await fetch(apiUrl, {
-                                method: 'GET',
-                                headers: {
-                                    'X-WP-Nonce': window.wpConfig.nonce
-                                },
-                                credentials: 'include'
-                            });
-                            
-                            if (response.ok) {
-                                const result = await response.json();
-                                if (result.success && result.data) {
-                                    const data = result.data;
-                                    const faviconUrl = this.getFaviconUrl(domain);
-                                    const localInfo = this.getLocalIcon(domain, data.title);
-                                    
-                                    return {
-                                        name: data.title || localInfo.name || this.extractNameFromUrl(url),
-                                        icon: faviconUrl,
-                                        iconFallback: localInfo.icon,
-                                        desc: data.description || this.generateDescription(domain, data.title),
-                                        iconType: 'favicon'
-                                    };
-                                }
-                            }
-                        } catch (apiError) {
-                            console.log('WordPress API获取失败，使用备用方案:', apiError.message);
-                        }
-                    }
-                    
-                    // 备用方案：使用CORS代理
-                    const faviconUrl = this.getFaviconUrl(domain);
-                    let title = '';
-                    
+                let metadata = {};
+                if (wpIntegration.checkLoginStatus() && window.wpConfig?.restUrl) {
                     try {
-                        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-                        const response = await fetch(proxyUrl);
-                        const data = await response.json();
-                        
-                        if (data.contents) {
-                            const titleMatch = data.contents.match(/<title[^>]*>([^<]+)<\/title>/i);
-                            if (titleMatch) {
-                                title = titleMatch[1].trim();
-                            }
-                        }
+                        const result = await wpIntegration.restRequest(
+                            '/coolai/v1/fetch-meta?url=' + encodeURIComponent(url)
+                        );
+                        if (result.success && !result.data?.fallback) metadata = result.data || {};
                     } catch (error) {
-                        console.log('CORS代理获取失败，使用本地匹配');
+                        logger.warn('网页信息获取失败，使用本地名称', error.message);
                     }
-                    
-                    const localInfo = this.getLocalIcon(domain, title);
-                    
-                    return {
-                        name: title || localInfo.name || this.extractNameFromUrl(url),
-                        icon: faviconUrl,
-                        iconFallback: localInfo.icon,
-                        desc: this.generateDescription(domain, title),
-                        iconType: 'favicon'
-                    };
-                    
-                } catch (error) {
-                    console.log('自动获取失败，使用本地图标库');
-                    const localInfo = this.getLocalIcon(domain);
-                    return {
-                        name: localInfo.name || this.extractNameFromUrl(url),
-                        icon: '',
-                        iconFallback: localInfo.icon,
-                        desc: localInfo.desc,
-                        iconType: 'local'
-                    };
                 }
+                const local = this.getLocalIcon(domain, metadata.title || '');
+                return {
+                    name: metadata.title || local.name || this.extractNameFromUrl(url),
+                    icon: this.getFaviconUrl(domain),
+                    iconFallback: local.icon,
+                    desc: metadata.description || local.desc || this.generateDescription(domain, metadata.title || ''),
+                    iconType: 'favicon'
+                };
             }
 
             // 显示加载状态
@@ -14523,10 +14263,10 @@
                     resultItem.innerHTML = `
                         <div class="${iconClass}">${icon}</div>
                         <div class="result-info">
-                            <div class="result-name">${result.website?.name || result.url}</div>
-                            <div class="result-url">${result.url}</div>
+                            <div class="result-name">${this.escapeHtml(result.website?.name || result.url)}</div>
+                            <div class="result-url">${this.escapeHtml(result.url)}</div>
                         </div>
-                        <div class="${statusClass}">${result.message}</div>
+                        <div class="${statusClass}">${this.escapeHtml(result.message)}</div>
                     `;
                     
                     resultsContent.appendChild(resultItem);
@@ -15398,33 +15138,23 @@
                 }
                 
                 // 显示加载状态
-                const originalText = button.textContent;
-                button.textContent = '⏳';
-                button.disabled = true;
+                const originalText = button?.textContent;
+                if (button) {
+                    button.textContent = '⏳';
+                    button.disabled = true;
+                }
                 
                 try {
-                    this.iconCache.delete(this.normalizeIconDomain(domain));
+                    const result = await wpIntegration.restRequest(
+                        '/coolai/v1/favicon?domain=' + encodeURIComponent(domain) + '&refresh=true',
+                        { cache: 'no-store' }
+                    );
+                    if (!result.success) throw new Error('图标刷新失败');
                     this.clearIconFailure(domain);
-                    this.debounceSaveIconCache?.();
-                    // 调用 API 强制刷新 (refresh=true 会触发后端重新下载并覆盖本地文件)
-                    const restUrl = wpIntegration.config.restUrl;
-                    // 添加随机数防止浏览器缓存 API 响应
-                    const refreshUrl = `${restUrl}coolai/v1/favicon?domain=${encodeURIComponent(domain)}&refresh=true&_t=${Date.now()}`;
-                    
-                    // 使用 fetch 发送请求，但我们不关心返回的图片内容，只关心状态
-                    // 注意：因为后端是 302 重定向，fetch 会自动跟随。
-                    // 我们只需要请求发出去，后端就会更新文件。
-                    await fetch(refreshUrl, {
-                        mode: 'no-cors', // 允许跨域（虽然是同源，但加上保险）
-                        cache: 'reload'
-                    });
-                    
                     // 更新所有相同域名的卡片，避免只刷新当前这一张。
                     const timestamp = Date.now();
-                    const staticUrl = this.getStaticFaviconUrl(domain);
-                    const freshIconUrl = staticUrl
-                        ? `${staticUrl}?t=${timestamp}`
-                        : `${restUrl}coolai/v1/favicon?domain=${encodeURIComponent(domain)}&t=${timestamp}`;
+                    const iconUrl = result.url || this.getFaviconUrl(domain);
+                    const freshIconUrl = iconUrl + (iconUrl.includes('?') ? '&' : '?') + 't=' + timestamp;
                     let updatedCount = 0;
 
                     Object.values(this.state.websites || {}).forEach(websites => {
@@ -15448,7 +15178,7 @@
                         });
                     });
 
-                    this.iconCache.set(domain, freshIconUrl);
+                    this.iconCache.set(this.normalizeIconDomain(domain), freshIconUrl);
                     this.debounceSaveIconCache?.();
                     
                     // 保存更新
@@ -15460,12 +15190,16 @@
                     // 重新渲染全部可见卡片
                     this.renderWebsites();
                     
-                    this.showSaveNotification(`图标已更新，已同步 ${updatedCount || 1} 个同域名卡片`);
+                    this.showSaveNotification(result.manual ? '已保留手动上传的图标' :
+                        '图标已更新，已刷新 ' + updatedCount + ' 个同域名卡片');
                 } catch (error) {
                     console.error('刷新图标失败:', error);
-                    this.showSaveNotification('刷新失败，请重试');
-                    button.textContent = originalText;
-                    button.disabled = false;
+                    this.showSaveNotification(error.message || '刷新失败，请重试', 'error');
+                } finally {
+                    if (button) {
+                        button.textContent = originalText;
+                        button.disabled = false;
+                    }
                 }
             }
             
@@ -16095,8 +15829,9 @@
             }
 
             // 通知
-            showSaveNotification(message = '已保存') {
+            showSaveNotification(message = '已保存', type = 'success') {
                 const notification = document.getElementById('saveNotification');
+                notification.dataset.type = type;
                 notification.textContent = message;
                 notification.classList.add('show');
                 
@@ -16464,85 +16199,38 @@
             
             // 异步加载网站数据（用于后续同步）
             async loadWebsitesAsync() {
-                const defaultWebsites = this.getDefaultWebsites();
-                
-                // 🔑 检查登录状态
-                if (!wpIntegration.checkLoginStatus()) {
-                    logger.info('📌 未登录，跳过云端同步');
-                    return defaultWebsites;
-                }
-                
+                if (!wpIntegration.checkLoginStatus() || !dataSync.isOnline) return;
+                loadingManager.show('正在同步云端数据...', 'cloudSync');
                 try {
-                    logger.info('☁️ 已登录，开始云端同步...');
-                    loadingManager.show('正在同步云端数据...', 'cloudSync');
-                    
-                    // 加载远程网站数据
-                    const remoteData = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.WEBSITES);
-                    const localData = this.state.websites;
-                    
-                    // 检测是否有冲突（本地和远程都有数据且不同）
-                    if (remoteData && Object.keys(remoteData).length > 0 && 
-                        localData && Object.keys(localData).length > 0) {
-                        
-                        const localCount = this.countTotalWebsites(localData);
-                        const remoteCount = this.countTotalWebsites(remoteData);
-                        
-                        // 如果数量明显不同，可能存在冲突
-                        if (Math.abs(localCount - remoteCount) > 2) {
-                            logger.warn('⚠️ 检测到本地与云端数据差异', { localCount, remoteCount });
-                            
-                            // 首次检测到冲突时，不自动覆盖，而是保留本地数据并提示用户
-                            const hasShownConflictHint = sessionStorage.getItem('syncConflictHinted');
-                            if (!hasShownConflictHint) {
-                                sessionStorage.setItem('syncConflictHinted', 'true');
-                                // 延迟提示，避免打扰用户
-                                setTimeout(() => {
-                                    this.showSyncConflictHint(localCount, remoteCount);
-                                }, 2000);
-                            }
-                            
-                            // 默认保留本地数据，用户可通过同步菜单选择处理方式
-                            loadingManager.hide('cloudSync');
-                            return localData;
-                        }
+                    if (dataSync.syncQueue.length) await dataSync.processSyncQueue();
+                    const snapshot = await this.readCloudSnapshot();
+                    const { WEBSITES, CATEGORY_ORDER } = CONFIG.STORAGE_KEYS;
+                    const conflict = Object.entries(snapshot).some(([key, remote]) => {
+                        const local = storage.get(key) ?? (key === CATEGORY_ORDER ? storage.get('bookmarks_categoryOrder') : null);
+                        if (local === null) return false;
+                        if (local.pending) return true;
+                        if (remote.data === null) return false;
+                        if (local.userId === dataSync.userId && local.revision) return false;
+                        // 旧版和游客数据没有云端版本，内容不同则交给用户决定。
+                        return JSON.stringify(local.data ?? local) !== JSON.stringify(remote.data);
+                    });
+                    if (conflict) {
+                        this.showSyncConflictHint(this.countTotalWebsites(this.state.websites),
+                            this.countTotalWebsites(snapshot[WEBSITES].data || {}));
+                        await this.handleLoginDataMerge();
+                        return;
                     }
-                    
-                    if (remoteData && Object.keys(remoteData).length > 0) {
-                        logger.info('✅ 云端同步成功', { categories: Object.keys(remoteData).length });
-                        this.state.websites = remoteData;
-                        dataSync.saveLocal(CONFIG.STORAGE_KEYS.WEBSITES, remoteData);
-                        this.renderWebsites();
+                    if (Object.values(snapshot).some(record => record.data !== null)) {
+                        this.applyCloudSnapshot(snapshot);
                     } else {
-                        logger.warn('⚠️ 云端无数据，保留当前数据');
+                        await this.handleLoginDataMerge();
                     }
-                    
-                    // 加载分类数据
-                    const remoteCategories = await dataSync.loadFromWordPress(CONFIG.STORAGE_KEYS.CATEGORIES);
-                    
-                    if (remoteCategories && Object.keys(remoteCategories).length > 0) {
-                        console.log('✅ 分类同步成功，分类数:', Object.keys(remoteCategories).length);
-                        const defaultCategories = {
-                            ai: 'AI 工具',
-                            news: '资讯媒体',
-                            shopping: '购物网站',
-                            entertainment: '娱乐影音',
-                            tools: '实用工具'
-                        };
-                        this.state.categories = { ...defaultCategories, ...remoteCategories };
-                        dataSync.saveLocal(CONFIG.STORAGE_KEYS.CATEGORIES, this.state.categories);
-                        // 重新渲染自定义分类
-                        this.restoreCustomCategories();
-                        this.updateCategoryUI();
-                    }
-                } catch (error) {
-                    console.error('从WordPress加载数据失败:', error);
+                    localStorage.removeItem('coolai_just_logged_in');
                 } finally {
                     loadingManager.hide('cloudSync');
                 }
-                
-                return this.state.websites;
             }
-            
+
             // 计算总网站数量
             countTotalWebsites(websitesObj) {
                 let count = 0;
@@ -16952,13 +16640,7 @@
             }
 
             loadCategories() {
-                const defaultCategories = {
-                    ai: 'AI 工具',
-                    news: '资讯媒体',
-                    shopping: '购物网站',
-                    entertainment: '娱乐影音',
-                    tools: '实用工具'
-                };
+                const defaultCategories = CONFIG.DEFAULT_CATEGORIES;
 
                 try {
                     // ✅ 使用正确的key读取（DataSync保存时会添加coolai_前缀）
@@ -16976,22 +16658,39 @@
             }
 
             loadCategoryOrder() {
-                try {
-                    // ✅ 使用正确的key读取（DataSync保存时会添加coolai_前缀）
-                    const saved = localStorage.getItem('coolai_bookmarks_categoryOrder');
-                    if (saved) {
-                        const parsed = JSON.parse(saved);
-                        const order = parsed.data || parsed; // 兼容两种格式
-                        // 确保包含所有默认分类
-                        const defaults = ['ai', 'news', 'shopping', 'entertainment', 'tools'];
-                        const missing = defaults.filter(id => !order.includes(id));
-                        return [...order, ...missing];
+                const saved = dataSync.loadLocal(CONFIG.STORAGE_KEYS.CATEGORY_ORDER)
+                    ?? dataSync.loadLocal('bookmarks_categoryOrder');
+                return this.normalizeCategoryOrder(saved, Object.keys(this.loadCategories()));
+            }
+
+            normalizeCategoryOrder(saved, ids) {
+                const items = Array.isArray(saved) ? saved : [];
+                const order = items.map((item, index) => ({
+                    id: typeof item === 'string' ? item : item?.id,
+                    order: Number.isFinite(item?.order) ? item.order : index
+                })).sort((a, b) => a.order - b.order);
+                const valid = new Set(ids);
+                const sorted = new Set(order.map(item => item.id).filter(id => valid.has(id)));
+                ids.forEach(id => sorted.add(id));
+                return Array.from(sorted, (id, index) => ({ id, order: index }));
+            }
+
+            refreshCategoryTabs() {
+                for (const tab of document.querySelectorAll('#navbarCategories .category-tab')) {
+                    const id = tab.dataset.category;
+                    if (!Object.prototype.hasOwnProperty.call(this.state.categories, id)) {
+                        tab.remove();
+                    } else {
+                        tab.querySelector('span').textContent = this.getCategoryName(id);
                     }
-                    return ['ai', 'news', 'shopping', 'entertainment', 'tools'];
-                } catch (error) {
-                    logger.error('加载分类顺序失败:', error);
-                    return ['ai', 'news', 'shopping', 'entertainment', 'tools'];
                 }
+                this.restoreCustomCategories();
+                const ids = Object.keys(this.state.categories);
+                this.state.categoryOrder = this.normalizeCategoryOrder(this.state.categoryOrder, ids);
+                if (!ids.includes(this.state.currentCategory)) this.state.currentCategory = ids[0] || 'ai';
+                this.state.selectedWebsites.clear();
+                this.restoreCategoryOrder();
+                this.renderSidebarFloatMenu();
             }
 
             // 保存方法
@@ -17000,12 +16699,13 @@
                 const isLoggedIn = wpIntegration.checkLoginStatus();
                 
                 logger.debug(`💾 保存收藏数据... ${isLoggedIn ? '(本地+云端同步)' : '(仅本地)'}`);
-                dataSync.save(CONFIG.STORAGE_KEYS.WEBSITES, this.state.websites, {
+                return dataSync.save(CONFIG.STORAGE_KEYS.WEBSITES, this.state.websites, {
                     local: true,  // ✅ 始终保存到本地
                     remote: isLoggedIn, // ✅ 只有登录时才同步到WordPress
                     immediate: false // 使用防抖避免频繁同步
                 }).catch(error => {
                     console.error('❌ 保存失败:', error);
+                    this.showSaveNotification(error.message, 'error');
                 });
             }
 
@@ -17031,9 +16731,9 @@
                     const navbarCategories = document.getElementById('navbarCategories');
                     if (!navbarCategories) return;
                     
-                    const categories = Array.from(navbarCategories.querySelectorAll('.category-tab')).map(tab => ({
+                    const categories = Array.from(navbarCategories.querySelectorAll('.category-tab')).map((tab, index) => ({
                         id: tab.dataset.category,
-                        order: Array.from(tab.parentNode.children).indexOf(tab)
+                        order: index
                     }));
                     
                     this.state.categoryOrder = categories;
@@ -17051,12 +16751,18 @@
                 }
             }
 
+            saveCurrentCategory() {
+                if (!storage.set(CONFIG.STORAGE_KEYS.CURRENT_CATEGORY, this.state.currentCategory)) {
+                    this.showSaveNotification('无法记住当前分类，请检查浏览器存储空间', 'error');
+                }
+            }
+
             saveSettings() {
                 try {
+                    this.saveCurrentCategory();
                     const settings = {
                         searchEngine: this.state.currentEngine,
                         viewMode: this.state.currentView,
-                        currentCategory: this.state.currentCategory,
                         bookmarksVisible: this.state.bookmarksVisible,
                         showCounts: this.state.showCounts,
                         showVisitStats: this.state.showVisitStats,
@@ -17156,6 +16862,12 @@
                         }
                     }
 
+                    // 优先使用本机选择，兼容旧版设置中的当前分类。
+                    const current = storage.get(CONFIG.STORAGE_KEYS.CURRENT_CATEGORY);
+                    if (typeof current === 'string' && this.state.categories[current]) {
+                        this.state.currentCategory = current;
+                    }
+
                     // 恢复主题设置（保持原有逻辑）
                     const savedTheme = localStorage.getItem('pageTheme');
                     const savedActiveColor = localStorage.getItem('activeColorIndex');
@@ -17253,26 +16965,6 @@
                 }
                 // 降级：如果没配置WP API，才使用外部源
                 return `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
-            }
-
-            // 获取静态Favicon URL（直接访问文件，绕过PHP）
-            getStaticFaviconUrl(domain) {
-                const candidates = this.getFaviconUrlCandidates(domain).filter(url => this.isServerStaticIconUrl(url));
-                return candidates.length > 0 ? candidates[0] : null;
-            }
-            async fetchWebsiteInfo(url) {
-                // 获取网站信息
-                const domain = this.extractDomain(url);
-                const localInfo = this.getLocalIcon(domain);
-                
-                // 使用WordPress代理获取favicon
-                const faviconUrl = this.getFaviconUrl(domain);
-                
-                return {
-                    name: localInfo.name || this.extractNameFromUrl(url),
-                    desc: localInfo.desc || '网站链接',
-                    icon: faviconUrl
-                };
             }
 
             // 工具方法

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CoolAI Admin Panel
  * Description: CoolAI 导航系统的完整后台管理面板
- * Version: 2.4.5
+ * Version: 2.4.6
  * Author: CoolAI Team
  * 
  * 功能模块：
@@ -39,7 +39,7 @@ class CoolAI_Admin_Panel {
     /**
      * 插件版本
      */
-    const VERSION = '2.4.5';
+    const VERSION = '2.4.6';
     
     /**
      * 缓存变量（单次请求内有效）
@@ -180,6 +180,7 @@ class CoolAI_Admin_Panel {
         wp_localize_script('coolai-admin-script', 'coolaiAdmin', array(
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('coolai_admin_nonce'),
+            'restNonce' => wp_create_nonce('wp_rest'),
             'restUrl' => rest_url('coolai/v1/')
         ));
     }
@@ -784,13 +785,42 @@ class CoolAI_Admin_Panel {
      * 获取用户书签
      */
     private function get_user_bookmarks($user_id) {
-        $data = get_user_meta($user_id, 'coolai_bookmarks', true);
-        
-        if (isset($data['data']) && is_array($data['data'])) {
-            return $data['data'];
+        $record = get_user_meta($user_id, 'coolai_bookmarks_websites', true);
+        if (!is_array($record)) {
+            $record = get_user_meta($user_id, 'coolai_bookmarks', true);
         }
-        
-        return array();
+        if (!is_array($record)) {
+            return array();
+        }
+        $categories = get_user_meta($user_id, 'coolai_bookmarks_categories', true);
+        $names = $categories['data'] ?? array();
+        $items = $record['data'] ?? $record;
+        $bookmarks = array();
+        $collect = function ($entries, $category = '') use (&$collect, &$bookmarks, $names) {
+            foreach ($entries as $key => $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                if (isset($item['items']) && is_array($item['items'])) {
+                    $collect($item['items'], $category);
+                    continue;
+                }
+                $url = $item['url'] ?? $item['href'] ?? $item['link'] ?? '';
+                if (is_string($url) && $url !== '') {
+                    $item['url'] = $url;
+                    $item['title'] = $item['title'] ?? $item['name'] ?? $item['label'] ?? $url;
+                    $item['category'] = $item['category'] ?? $category;
+                    $bookmarks[] = $item;
+                } elseif (is_string($key)) {
+                    $name = $names[$key] ?? $key;
+                    $collect($item, is_string($name) ? $name : $key);
+                }
+            }
+        };
+        if (is_array($items)) {
+            $collect($items);
+        }
+        return $bookmarks;
     }
     
     /**
@@ -1080,6 +1110,7 @@ class CoolAI_Admin_Panel {
         $file_path = $favicon_dir . '/' . $safe_filename;
         
         if (file_exists($file_path) && unlink($file_path)) {
+            delete_option('coolai_manual_icon_' . md5(strtolower($domain)));
             // 清理缓存
             $cache_key = 'coolai_favicon_' . md5($domain);
             wp_cache_delete($cache_key, 'coolai_favicons');
@@ -1112,7 +1143,7 @@ class CoolAI_Admin_Panel {
             return new WP_Error('upload_error', '文件上传失败');
         }
         
-        $domain = isset($_POST['favicon_domain']) ? sanitize_text_field($_POST['favicon_domain']) : '';
+        $domain = isset($_POST['favicon_domain']) ? strtolower(sanitize_text_field($_POST['favicon_domain'])) : '';
         if (empty($domain)) {
             return new WP_Error('missing_domain', '缺少域名参数');
         }
@@ -1186,8 +1217,10 @@ class CoolAI_Admin_Panel {
         // 设置文件权限
         @chmod($target_path, 0644);
         
+        // 记录手动上传的文件，避免自动更新覆盖用户选择。
+        update_option('coolai_manual_icon_' . md5(strtolower($domain)), $safe_filename, false);
         // 清理缓存
-        $cache_key = 'coolai_favicon_' . md5($domain);
+        $cache_key = 'coolai_favicon_' . md5(strtolower($domain));
         wp_cache_delete($cache_key, 'coolai_favicons');
         
         return array(

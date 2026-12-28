@@ -222,7 +222,7 @@ $user = wp_get_current_user();
 
 <script>
 function coolaiExportMyBookmarks() {
-    const data = <?php echo json_encode($my_bookmarks, JSON_UNESCAPED_UNICODE); ?>;
+    const data = <?php echo wp_json_encode($my_bookmarks, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     const dataStr = JSON.stringify(data, null, 2);
     const blob = new Blob([dataStr], { type: 'application/json' });
     const url = URL.createObjectURL(blob);

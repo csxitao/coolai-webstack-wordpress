@@ -571,7 +571,7 @@ function coolaiDeleteFavicon(domain) {
 }
 
 function coolaiRefreshFavicon(domain) {
-    if (!confirm('确定要重新获取 ' + domain + ' 的图标吗？\n\n这将删除手动上传的图标和缓存，重新从网络获取。')) {
+    if (!confirm('确定要重新获取 ' + domain + ' 的图标吗？\n\n只更新自动缓存，保留手动上传的图标。')) {
         return;
     }
     
@@ -583,18 +583,18 @@ function coolaiRefreshFavicon(domain) {
     const url = coolaiAdmin.restUrl + 'favicon?domain=' + encodeURIComponent(domain) + '&refresh=1';
     
     // 使用fetch加载图标
-    fetch(url)
+    fetch(url, {
+        headers: { 'X-WP-Nonce': coolaiAdmin.restNonce },
+        cache: 'no-store'
+    })
         .then(response => {
-            if (response.ok) {
+            return response.json().then(data => {
+                if (!response.ok || !data.success) throw new Error(data.message || '刷新失败');
                 // 成功后等待1秒再刷新页面，让新图标有时间加载
                 setTimeout(function() {
                     location.reload();
                 }, 1000);
-            } else {
-                alert('刷新失败，请重试');
-                button.innerHTML = originalText;
-                button.disabled = false;
-            }
+            });
         })
         .catch(error => {
             alert('刷新失败: ' + error.message);
