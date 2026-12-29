@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CoolAI Admin Panel
  * Description: CoolAI 导航系统的完整后台管理面板
- * Version: 2.4.6
+ * Version: 2.4.7
  * Author: CoolAI Team
  * 
  * 功能模块：
@@ -39,7 +39,7 @@ class CoolAI_Admin_Panel {
     /**
      * 插件版本
      */
-    const VERSION = '2.4.6';
+    const VERSION = '2.4.7';
     
     /**
      * 缓存变量（单次请求内有效）

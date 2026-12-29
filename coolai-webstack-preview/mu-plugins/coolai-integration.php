@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: CoolAI Integration
- * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.4.6 安全加固版)
- * Version: 2.4.6
+ * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.4.7 安全加固版)
+ * Version: 2.4.7
  * Author: CoolAI Team
  * Author URI: https://coolai.top
  * 
@@ -102,7 +102,7 @@ class CoolAI_WordPress_Integration {
         add_action('admin_notices', array($this, 'show_admin_notices'));
         
         // 添加调试日志
-        $this->log('CoolAI Integration 已加载 v2.4.6 (安全加固版)', 'INFO');
+        $this->log('CoolAI Integration 已加载 v2.4.7 (安全加固版)', 'INFO');
     }
     
     /**
@@ -309,7 +309,7 @@ class CoolAI_WordPress_Integration {
             'timestamp' => time(),
             'client_timestamp' => intval($request->get_param('timestamp')),
             'revision' => wp_generate_uuid4(),
-            'version' => '2.4.6',
+            'version' => '2.4.7',
             'user_id' => $user_id
         );
         // 用原值作为更新条件，防止并发写入覆盖其他设备的新数据。

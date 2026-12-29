@@ -1,11 +1,11 @@
-# CoolAI WebStack WordPress 导航系统 v2.4.6
+# CoolAI WebStack WordPress 导航系统 v2.4.7
 
 一个集成到 WordPress 的网址收藏与导航系统，采用 WebStack 风格的左侧分类 + 右侧卡片布局。项目当前保留原有数据与后端结构，重点优化前端展示、移动端体验、卡片交互、搜索和批量管理。
 
 ## 当前状态
 
-- 当前可用版本：v2.4.6
-- [下载 v2.4.6 安装包](https://raw.githubusercontent.com/csxitao/coolai-webstack-wordpress/main/releases/coolai-webstack-wordpress-v2.4.6.zip)
+- 当前可用版本：v2.4.7
+- [下载 v2.4.7 安装包](https://github.com/csxitao/coolai-webstack-wordpress/releases/download/v2.4.7/coolai-webstack-wordpress-v2.4.7.zip)
 - 解压后将两个目录合并到 WordPress 的 wp-content 目录。已有 v2.4.6 的站点只需更新 themes/justnews/coolai-nav.html 并清理缓存。
 - 主要前端文件：`themes/justnews/coolai-nav.html`
 - 预览/参考副本：`coolai-webstack-preview/`
@@ -13,6 +13,9 @@
 - 文档只保留根目录一份，避免多处重复导致内容不一致。
 
 ## 核心功能
+
+- 显示风格：在「设置 → 布局」切换 WebStack、极简工作台和浮光书桌。风格保存在本机，配色与卡片大小可单独调整。
+- 极简工作台支持单分类浏览和分类折叠。浮光书桌根据本机访问记录展示常用网站和最近访问。
 
 - WebStack 风格布局：左侧分类导航，右侧按分类展示网址卡片。
 - 分类管理：新增、重命名、删除、排序、锁定分类。

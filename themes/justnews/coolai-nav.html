@@ -3,7 +3,7 @@
     ========================================
     CoolAI WebStack 导航系统 - WordPress 集成版
     ========================================
-    版本：v2.4.6
+    版本：v2.4.7
     最后更新：2026-07-15
     
     核心功能：
@@ -5924,8 +5924,503 @@
                 font-size: 11px;
             }
         }
+        /* 三种布局共享配色，侧栏和浮动菜单跟随页面主题。 */
+        body {
+            --canvas: #f5f8fc;
+            --mist: #d9eaff;
+            --warm: #fff0d9;
+            --rail: #edf3fa;
+            --ink: #27374c;
+            --muted: #526279;
+            --line: rgba(53, 73, 100, .13);
+            --surface: #fff;
+            --hover: rgba(67, 101, 143, .08);
+            --accent: #855407;
+            --gold: #e5a936;
+            --selected: #fff0cc;
+            --shadow: 0 5px 18px rgba(43, 64, 88, .065);
+            --panel: rgba(255, 255, 255, .78);
+            --glass: rgba(255, 255, 255, .72);
+            --canvas-gradient: radial-gradient(ellipse at 8% 0%, var(--mist), transparent 53%),
+                radial-gradient(ellipse at 94% 2%, var(--warm), transparent 43%), var(--canvas);
+        }
+
+        body[data-tone="gray"] {
+            --canvas: #f5f6f8;
+            --mist: #e3e9f0;
+            --warm: #f9f4eb;
+            --rail: #eef1f5;
+        }
+
+        body[data-tone="green"] {
+            --canvas: #f5f9f5;
+            --mist: #d8ecdf;
+            --warm: #faf3db;
+            --rail: #e8f3eb;
+        }
+
+        body[data-tone="cream"] {
+            --canvas: #faf7f0;
+            --mist: #efe4d0;
+            --warm: #f9e8cf;
+            --rail: #f6efe3;
+        }
+
+        body:is(.dark-mode, [data-tone="night"]) {
+            --canvas: #171d28;
+            --mist: #293952;
+            --warm: #2d303b;
+            --rail: #232d3c;
+            --ink: #eef3fb;
+            --muted: #bcc9da;
+            --line: rgba(225, 238, 255, .14);
+            --surface: #222c3b;
+            --hover: rgba(231, 239, 255, .09);
+            --accent: #ffda86;
+            --gold: #f1bd54;
+            --selected: #493c29;
+            --shadow: 0 6px 20px rgba(0, 0, 0, .16);
+            --panel: rgba(32, 42, 58, .87);
+            --glass: rgba(31, 40, 54, .8);
+        }
+
+        body[data-style="minimal"] {
+            --rail: var(--surface);
+            --canvas-gradient: linear-gradient(155deg, var(--canvas), var(--mist) 190%);
+            --shadow: 0 2px 6px rgba(27, 43, 65, .045);
+        }
+
+        body[data-style="lumina"] {
+            --canvas-gradient: radial-gradient(ellipse at 15% 8%, #ffdfae, transparent 42%),
+                radial-gradient(ellipse at 93% 20%, #c5e9de, transparent 48%),
+                radial-gradient(ellipse at 50% 100%, var(--mist), transparent 60%), var(--canvas);
+            --surface: var(--glass);
+            --rail: var(--glass);
+            --shadow: 0 8px 24px -10px rgba(52, 60, 77, .18);
+        }
+
+        body[data-style="lumina"]:is(.dark-mode, [data-tone="night"]) {
+            --canvas-gradient: radial-gradient(ellipse at 15% 8%, #3a4058, transparent 47%),
+                radial-gradient(ellipse at 92% 18%, #20404a, transparent 46%),
+                linear-gradient(160deg, #202c42, #131b2a);
+        }
+
+        body[data-style],
+        body.bookmarks-visible.dark-mode {
+            background: var(--canvas-gradient) fixed !important;
+            color: var(--ink);
+        }
+
+        body.bookmarks-visible .top-navbar,
+        body.bookmarks-visible.dark-mode .top-navbar,
+        body.bookmarks-visible .sidebar-float-menu,
+        body.bookmarks-visible .sidebar-float-toggle {
+            background: var(--rail) !important;
+            color: var(--ink);
+            transition: width .22s ease, padding .22s ease, transform .22s ease;
+            border-color: var(--line);
+            box-shadow: var(--shadow);
+        }
+
+        body.bookmarks-visible :is(.navbar-left, .navbar-center, .navbar-right) {
+            border-color: var(--line);
+        }
+
+        body.bookmarks-visible :is(.navbar-icon, .navbar-login-btn, .category-tab, .sidebar-float-category,
+            .category-count, .sidebar-float-category-count, .add-category-btn, .category-rename, .category-delete),
+        body.bookmarks-visible.sidebar-compact .category-tab::before {
+            color: var(--muted);
+        }
+
+        body.bookmarks-visible :is(.navbar-theme-container, .navbar-settings-container, .navbar-login-btn,
+            .category-count, .add-category-btn) {
+            background: var(--hover);
+            border-color: var(--line);
+        }
+
+        body.bookmarks-visible :is(.category-tab, .sidebar-float-category, .sidebar-float-toggle):hover {
+            background: var(--hover);
+            color: var(--ink);
+        }
+
+        body.bookmarks-visible.dark-mode .category-tab {
+            background: transparent !important;
+        }
+
+        body.bookmarks-visible.dark-mode .category-tab:hover {
+            background: var(--hover) !important;
+        }
+
+        body.bookmarks-visible.dark-mode .category-tab.active {
+            background: var(--selected) !important;
+        }
+
+        body.bookmarks-visible .category-tab.active,
+        body.bookmarks-visible .sidebar-float-category.active {
+            color: var(--accent);
+            background: var(--selected);
+            box-shadow: inset 3px 0 var(--gold);
+        }
+
+        body.bookmarks-visible .category-tab.active .category-count,
+        body.bookmarks-visible.sidebar-compact .category-tab.active::before {
+            color: var(--accent);
+            background: transparent;
+        }
+
+        body.bookmarks-visible :is(.add-category-btn, .navbar-theme-container, .navbar-settings-container, .navbar-login-btn):hover {
+            background: var(--selected);
+            color: var(--accent);
+            border-color: var(--line);
+        }
+
+        body.bookmarks-visible :is(.webstack-section-header, .website-title, .website-title-compact, .search-input),
+        body.bookmarks-visible.dark-mode :is(.webstack-section-header, .website-title, .website-title-compact, .search-input) {
+            color: var(--ink);
+        }
+
+        body.bookmarks-visible .folder-name-inline {
+            color: var(--ink);
+        }
+
+        body.bookmarks-visible :is(.website-desc, .add-text, .webstack-section-count, .webstack-section-icon) {
+            color: var(--muted);
+        }
+
+        body.bookmarks-visible :is(.website-card, .website-card-compact, .search-form, .add-website-card, .add-website-card-compact),
+        body.bookmarks-visible.dark-mode :is(.website-card, .website-card-compact, .search-form, .add-website-card, .add-website-card-compact) {
+            background: var(--surface) !important;
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow);
+        }
+
+        body.bookmarks-visible :is(.add-website-card, .add-website-card-compact) {
+            border-style: dashed;
+        }
+
+        body.bookmarks-visible :is(.website-card, .website-card-compact):hover {
+            border-color: var(--gold);
+            box-shadow: 0 8px 24px rgba(49, 61, 85, .12);
+        }
+
+        body.bookmarks-visible .website-card::before {
+            background: var(--gold);
+        }
+
+        body.bookmarks-visible .search-input {
+            background: transparent;
+        }
+
+        body.bookmarks-visible .search-input::placeholder {
+            color: var(--muted);
+            opacity: .85;
+        }
+
+        body.bookmarks-visible .search-container {
+            background: transparent !important;
+        }
+
+        body.bookmarks-visible :is(.navbar-settings-menu, .navbar-color-picker, .webstack-search-status, .webstack-empty-results) {
+            color: var(--ink);
+            background: var(--panel);
+            border-color: var(--line);
+            backdrop-filter: blur(20px);
+        }
+
+        body.bookmarks-visible .navbar-settings-menu :is(.settings-menu-item > span, .settings-menu-icon) {
+            color: var(--ink);
+        }
+
+        body.bookmarks-visible .settings-menu-section {
+            color: var(--muted);
+        }
+
+        body.bookmarks-visible .settings-menu-item:hover {
+            background: var(--hover);
+        }
+
+        .layout-choice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px;
+            color: var(--ink);
+            font-size: 14px;
+        }
+
+        .layout-choice select {
+            min-width: 0;
+            max-width: 65%;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--surface);
+            color: var(--ink);
+            font: inherit;
+            font-size: 13px;
+            padding: 6px 8px;
+            cursor: pointer;
+        }
+
+        .layout-choice[hidden], .webstack-grid[hidden] {
+            display: none;
+        }
+
+        .section-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 3px 0;
+            border: 0;
+            background: transparent;
+            font: inherit;
+            color: inherit;
+            cursor: pointer;
+        }
+
+        body[data-style="minimal"] .webstack-section-header {
+            padding-bottom: 9px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        body[data-style="minimal"] .section-toggle {
+            border-left: 3px solid var(--gold);
+            padding-left: 10px;
+        }
+
+        body[data-style="minimal"] .webstack-grid {
+            gap: 12px;
+        }
+
+        body[data-style="minimal"] .webstack-grid.websites-grid {
+            grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr));
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-card {
+            grid-template-columns: 40px minmax(0, 1fr);
+            grid-template-rows: auto auto;
+            gap: 4px 12px;
+            padding: 15px;
+            min-height: 82px;
+            border-radius: 14px;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid :is(.website-icon, .folder-icon-stack) {
+            width: 40px;
+            height: 40px;
+            grid-row: 1 / 3;
+            align-self: center;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-desc {
+            grid-column: 2;
+            margin: 0;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            overflow: hidden;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-title {
+            font-size: 14px;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .add-website-card {
+            min-height: 82px;
+            border-radius: 14px;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .folder .website-desc {
+            display: flex;
+            flex-direction: column-reverse;
+            grid-row: 1 / 3;
+            align-self: center;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .folder-name-inline {
+            margin: 0;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .folder-icon-stack {
+            max-width: none;
+            gap: 0;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .folder-icon-item {
+            width: 20px;
+            height: 20px;
+            margin-right: -8px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+        }
+
+        body[data-style="minimal"] .search-form {
+            border-radius: 14px;
+        }
+
+        body[data-style="minimal"] .search-btn {
+            border-radius: 0 14px 14px 0;
+        }
+
+        body.bookmarks-visible[data-style="lumina"] :is(.website-card, .website-card-compact, .add-website-card, .add-website-card-compact) {
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .search-form {
+            border-radius: 22px;
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .search-btn {
+            border-radius: 0 22px 22px 0;
+        }
+
+        body[data-style="lumina"] .folder :is(.folder-icon-item, .folder-icon-item-compact) {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            box-shadow: var(--shadow);
+            transform: rotate(-9deg);
+        }
+
+        body[data-style="lumina"] .folder :is(.folder-icon-item, .folder-icon-item-compact):nth-child(2) {
+            transform: translateY(-3px);
+            z-index: 1;
+        }
+
+        body[data-style="lumina"] .folder :is(.folder-icon-item, .folder-icon-item-compact):nth-child(3) {
+            transform: rotate(9deg);
+        }
+
+        .desk-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+            gap: 16px;
+        }
+
+        .desk-group {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            padding: 18px 20px;
+            box-shadow: var(--shadow);
+        }
+
+        .desk-group h2 {
+            font-size: 15px;
+            color: var(--ink);
+            margin: 0 0 12px;
+        }
+
+        .desk-links {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px 12px;
+        }
+
+        .desk-links a {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            color: var(--ink);
+            text-decoration: none;
+            font-size: 13px;
+            padding: 8px;
+            border-radius: 10px;
+            min-width: 0;
+        }
+
+        .desk-links a:hover {
+            background: var(--selected);
+            color: var(--accent);
+        }
+
+        .desk-links span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .desk-icon {
+            flex: none;
+            display: grid;
+            place-items: center;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            color: var(--accent);
+            background: var(--selected);
+            font-weight: 600;
+        }
+
+        .desk-icon img, .desk-icon > span {
+            grid-area: 1 / 1;
+        }
+
+        .desk-links img {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            object-fit: contain;
+        }
+
+        @media (min-width: 901px) {
+            body.bookmarks-visible[data-style="minimal"] .search-container {
+                position: sticky;
+                top: 0;
+                z-index: 30;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                margin-top: 12px;
+                margin-bottom: 8px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .top-navbar {
+                inset: 14px auto 14px 12px;
+                height: calc(100vh - 28px);
+                border: 1px solid var(--line);
+                border-radius: 23px;
+                backdrop-filter: blur(24px) saturate(135%);
+                box-shadow: 0 10px 36px -12px rgba(42, 57, 82, .22);
+            }
+
+            body.bookmarks-visible[data-style="lumina"].sidebar-autohide .top-navbar {
+                transform: translateX(calc(-100% - 16px));
+            }
+
+            body.bookmarks-visible[data-style="lumina"].sidebar-autohide.sidebar-open .top-navbar {
+                transform: none;
+            }
+        }
+
+        @media (max-width: 900px) {
+            body.bookmarks-visible[data-style="lumina"] .top-navbar {
+                backdrop-filter: blur(20px);
+                border-radius: 0 0 18px 18px;
+            }
+
+            body.bookmarks-visible .navbar-settings-menu {
+                max-height: calc(100dvh - 108px);
+            }
+
+            .desk-group {
+                padding: 14px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            body.bookmarks-visible .top-navbar,
+            body.bookmarks-visible :is(.website-card, .website-card-compact) {
+                transition: none;
+            }
+        }
     </style>
-    
+
     <!-- Tippy.js - 美化 Tooltip 库 -->
     <script src="https://unpkg.com/@popperjs/core@2"></script>
     <script src="https://unpkg.com/tippy.js@6"></script>
@@ -6133,8 +6628,8 @@
     </style>
 </head>
 
-<body>
-    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.4.6</span>
+<body data-style="webstack" data-tone="blue">
+    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.4.7</span>
     <!-- ===== 页面主体内容 ===== -->
     
     <!-- 左上角导航链接：返回CoolAI主页（默认显示房子图标，书签显示时变为Logo）-->
@@ -6246,11 +6741,26 @@
                         </label>
                     </div>
                     <div class="settings-menu-section">布局</div>
+                    <label class="layout-choice">
+                        显示风格
+                        <select id="displayStyle">
+                            <option value="webstack">WebStack</option>
+                            <option value="minimal">极简工作台</option>
+                            <option value="lumina">浮光书桌</option>
+                        </select>
+                    </label>
+                    <label class="layout-choice" id="browseModeRow" hidden>
+                        分类浏览
+                        <select id="browseMode">
+                            <option value="all">全部滚动</option>
+                            <option value="single">单分类</option>
+                        </select>
+                    </label>
                     <div class="settings-menu-item">
                         <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" />
                         </svg>
-                        <span>视图模式</span>
+                        <span>小卡片</span>
                         <label class="toggle-switch">
                             <input type="checkbox" id="settingsViewToggle">
                             <span class="toggle-slider"></span>
@@ -6993,7 +7503,8 @@
     <script>
         /* ===== 配置管理层 ===== */
         const CONFIG = {
-            VERSION: '2.4.6',
+            VERSION: '2.4.7',
+            TONES: ['gray', 'blue', 'green', 'cream', 'night'],
             // 存储键名配置
             STORAGE_KEYS: {
                 WEBSITES: 'bookmarks_websites',
@@ -8110,6 +8621,9 @@
                     currentEngine: CONFIG.DEFAULTS.ENGINE,
                     currentCategory: CONFIG.DEFAULTS.CATEGORY,
                     currentView: CONFIG.DEFAULTS.VIEW,
+                    displayStyle: 'webstack',
+                    browseMode: 'all',
+                    collapsedCategories: new Set(),
                     bookmarksVisible: false,
                     showCounts: CONFIG.DEFAULTS.SHOW_COUNTS,
                     showVisitStats: true,
@@ -9217,8 +9731,8 @@
                 document.querySelector('.bookmark-toggle-icon').addEventListener('click', () => this.toggleBookmarks());
 
                 // 主题切换（右上角 + 顶部导航栏）
-                document.querySelectorAll('.color-option').forEach((option, index) => {
-                    option.addEventListener('click', () => this.changeTheme(option.dataset.theme, option, index));
+                document.querySelectorAll('.color-option').forEach(option => {
+                    option.addEventListener('click', () => this.changeTheme(option.dataset.theme));
                 });
 
                 // 移动端主题选择
@@ -9240,34 +9754,23 @@
                     mobileThemeModal.classList.remove('show');
                 });
 
-                document.querySelectorAll('.mobile-theme-option').forEach((option, index) => {
+                document.querySelectorAll('.mobile-theme-option').forEach(option => {
                     option.addEventListener('click', () => {
-                        const theme = option.dataset.theme;
-                        document.body.style.background = theme;
-                        
-                        document.querySelectorAll('.mobile-theme-option').forEach(opt => {
-                            opt.classList.remove('active');
-                        });
-                        option.classList.add('active');
-                        
-                        document.querySelectorAll('.color-option').forEach(opt => {
-                            opt.classList.remove('active');
-                        });
-                        const colorOptions = document.querySelectorAll('.color-option');
-                        if (colorOptions[index]) {
-                            colorOptions[index].classList.add('active');
-                        }
-                        
-                        localStorage.setItem('pageTheme', theme);
-                        localStorage.setItem('activeColorIndex', index);
-                        this.updateThemeColors(theme);
-                        
+                        this.changeTheme(option.dataset.theme);
                         setTimeout(() => {
                             mobileThemeModal.classList.remove('show');
                         }, 300);
                     });
                 });
 
+                document.getElementById('displayStyle').addEventListener('change', event => {
+                    this.setDisplayStyle(event.target.value);
+                });
+                document.getElementById('browseMode').addEventListener('change', event => {
+                    this.state.browseMode = event.target.value;
+                    storage.set('browseMode', this.state.browseMode);
+                    this.renderWebsites();
+                });
                 // 顶部导航栏的设置菜单
                 const settingsBookmarkToggle = document.getElementById('settingsBookmarkToggle');
                 const settingsCountToggle = document.getElementById('settingsCountToggle');
@@ -9319,6 +9822,7 @@
                     settingsDarkModeToggle.addEventListener('change', (e) => {
                         document.body.classList.toggle('dark-mode', e.target.checked);
                         localStorage.setItem('darkMode', e.target.checked);
+                        this.updateThemeColors(document.querySelector('.navbar-color-picker .color-option.active').dataset.theme);
                     });
                 }
 
@@ -10804,8 +11308,8 @@
                     
                     html += `
                         <div class="website-card-compact folder-item has-tooltip"
-                             data-website-id="${item.id}"
-                             data-folder-id="${folderId}"
+                             data-website-id="${this.escapeHtml(item.id)}"
+                             data-folder-id="${this.escapeHtml(folderId)}"
                              data-tippy-content="${this.escapeHtml(websiteTooltip)}"
                              draggable="${this.state.sortMode ? 'true' : 'false'}"
                              ondragstart="app.handleFolderItemDragStart(event, '${folderId}', '${item.id}')"
@@ -10813,7 +11317,7 @@
                             <a href="${this.escapeHtml(item.url)}" 
                                target="_blank"
                                class="folder-item-link"
-                               onclick="event.stopPropagation();">
+                               onclick="event.stopPropagation(); app.trackVisit(this.closest('.folder-item').dataset.websiteId);">
                                 <div class="website-icon-compact">${iconHtml}</div>
                                 <div class="website-title-compact">${this.escapeHtml(item.name)}</div>
                             </a>
@@ -11439,25 +11943,37 @@
                 }
             }
 
-            // 主题切换
-            changeTheme(background, element, index) {
-                document.body.style.background = background;
+            // 外观设置只保存在当前浏览器。
+            setDisplayStyle(style, persist = true) {
+                this.state.displayStyle = ['minimal', 'lumina'].includes(style) ? style : 'webstack';
+                document.body.dataset.style = this.state.displayStyle;
+                document.getElementById('displayStyle').value = this.state.displayStyle;
+                document.getElementById('browseModeRow').hidden = this.state.displayStyle !== 'minimal';
+                document.getElementById('browseMode').value = this.state.browseMode;
+                if (persist) {
+                    storage.set('displayStyle', this.state.displayStyle);
+                    this.renderWebsites();
+                }
+            }
 
-                document.querySelectorAll('.color-option').forEach(option => {
-                    option.classList.remove('active');
-                });
-                document.querySelectorAll('.color-option').forEach(option => {
-                    if (option.dataset.theme === background) option.classList.add('active');
-                });
-
+            changeTheme(background) {
+                const options = Array.from(document.querySelectorAll('.navbar-color-picker .color-option'));
+                const index = options.findIndex(option => option.dataset.theme === background);
+                if (index < 0) return;
                 localStorage.setItem('pageTheme', background);
-                localStorage.setItem('activeColorIndex', index % 5);
-
+                localStorage.setItem('activeColorIndex', index);
                 this.updateThemeColors(background);
             }
 
             updateThemeColors(background) {
-                const isDark = background.includes('667eea') || 
+                const options = Array.from(document.querySelectorAll('.navbar-color-picker .color-option'));
+                const index = options.findIndex(option => option.dataset.theme === background);
+                document.body.dataset.tone = CONFIG.TONES[index] || 'blue';
+                document.body.style.background = background;
+                document.querySelectorAll('.color-option, .mobile-theme-option').forEach(option => {
+                    option.classList.toggle('active', option.dataset.theme === background);
+                });
+                const isDark = document.body.classList.contains('dark-mode') || background.includes('667eea') ||
                               background.includes('764ba2') || 
                               background.includes('24292e') || 
                               background.includes('20232b') ||
@@ -11734,10 +12250,13 @@
 
                 document.body.classList.remove('dark-mode', 'sidebar-open');
                 localStorage.setItem('darkMode', 'false');
-                localStorage.setItem('pageTheme', '#f5f6f8');
-                localStorage.setItem('activeColorIndex', '0');
-                document.body.style.background = '#f5f6f8';
-                this.updateThemeColors('#f5f6f8');
+                this.state.browseMode = 'all';
+                this.state.collapsedCategories.clear();
+                storage.remove('browseMode');
+                storage.remove('collapsedCategories');
+                this.setDisplayStyle('webstack', false);
+                storage.remove('displayStyle');
+                this.changeTheme(document.querySelector('.navbar-color-picker .color-option[title="雾蓝"]').dataset.theme);
 
                 const searchInput = document.getElementById('searchInput');
                 if (searchInput) searchInput.value = '';
@@ -12086,9 +12605,7 @@
                                 // 应用设置
                                 if (data.settings) {
                                     if (data.settings.theme) {
-                                        document.body.style.background = data.settings.theme;
-                                        localStorage.setItem('pageTheme', data.settings.theme);
-                                        this.updateThemeColors(data.settings.theme);
+                                        this.changeTheme(data.settings.theme);
                                     }
                                     if (data.settings.currentView) {
                                         this.state.currentView = data.settings.currentView;
@@ -12246,6 +12763,9 @@
             // 分类切换
             switchCategory(category) {
                 this.state.currentCategory = category;
+                if (this.state.displayStyle === 'minimal' && this.state.collapsedCategories.delete(category)) {
+                    storage.set('collapsedCategories', [...this.state.collapsedCategories]);
+                }
                 this.updateCategoryUI();
                 this.renderWebsites();
                 this.renderSidebarFloatMenu();
@@ -12256,7 +12776,8 @@
                 if (section) {
                     const topbar = document.getElementById('topNavbar');
                     const isMobile = window.innerWidth <= 900;
-                    const offset = isMobile && topbar ? topbar.getBoundingClientRect().height + 14 : 18;
+                    const offset = isMobile && topbar ? topbar.getBoundingClientRect().height + 14 :
+                        this.state.displayStyle === 'minimal' ? document.querySelector('.search-container').offsetHeight + 12 : 18;
                     const targetTop = window.scrollY + section.getBoundingClientRect().top - offset;
                     window.scrollTo({
                         top: Math.max(targetTop, 0),
@@ -12413,13 +12934,20 @@
 
                 this.reconcileCategoriesFromWebsites();
                 const { websites, batchMode } = this.state;
-                const categoryIds = this.getOrderedCategoryIds();
                 const localSearchQuery = this.state.localSearchQuery || '';
+                const minimal = this.state.displayStyle === 'minimal';
+                const single = minimal && this.state.browseMode === 'single' && !localSearchQuery && !batchMode && !this.state.sortMode;
+                const orderedIds = this.getOrderedCategoryIds();
+                const categoryIds = single && orderedIds.includes(this.state.currentCategory)
+                    ? [this.state.currentCategory] : orderedIds;
                 const searchMatches = localSearchQuery ? this.getLocalSearchMatches(localSearchQuery) : null;
                 const allWebsites = categoryIds.flatMap(categoryId => searchMatches ? (searchMatches.results[categoryId] || []) : (websites[categoryId] || []));
                 this.logCacheStats(allWebsites);
 
                 let html = '<div class="webstack-page">';
+                if (this.state.displayStyle === 'lumina' && !localSearchQuery && !batchMode && !this.state.sortMode) {
+                    html += this.renderDeskPanel();
+                }
                 if (localSearchQuery) {
                     const searchSelectableWebsites = this.getSearchSelectableWebsites(searchMatches);
                     const selectedSearchCount = searchSelectableWebsites.filter(item => this.state.selectedWebsites.has(item.key)).length;
@@ -12475,16 +13003,22 @@
                         </div>
                     ` : '';
                     const viewContainerClass = this.state.currentView === 'grid' ? 'websites-grid' : 'websites-compact';
+                    const canCollapse = minimal && !single && !localSearchQuery && !batchMode && !this.state.sortMode;
+                    const collapsed = canCollapse && this.state.collapsedCategories.has(categoryId);
+                    const label = `<span class="webstack-section-icon">${collapsed ? '▸' : '▾'}</span>
+                        <span>${this.escapeHtml(categoryName)}</span>
+                        <span class="webstack-section-count">${count}</span>`;
+                    const heading = canCollapse
+                        ? `<button type="button" class="section-toggle" aria-expanded="${!collapsed}">${label}</button>`
+                        : label;
                     
                     html += `
                         <section class="webstack-section" id="category-section-${this.escapeHtml(categoryId)}" data-category-id="${this.escapeHtml(categoryId)}">
                             <div class="webstack-section-header">
-                                <span class="webstack-section-icon">▾</span>
-                                <span>${this.escapeHtml(categoryName)}</span>
-                                <span class="webstack-section-count">${count}</span>
+                                ${heading}
                                 ${batchSectionActions}
                             </div>
-                            <div class="webstack-grid ${viewContainerClass} active ${batchModeClass}">
+                            <div class="webstack-grid ${viewContainerClass} active ${batchModeClass}" ${collapsed ? "hidden" : ""}>
                                 ${categoryWebsites.map(website => this.renderWebStackCard(website, categoryId)).join('')}
                                 ${this.renderWebStackAddCard(categoryId)}
                             </div>
@@ -12496,6 +13030,22 @@
 
                 document.getElementById('websitesContainer').innerHTML = html;
                 
+                document.querySelectorAll('.desk-links a').forEach(link => {
+                    link.addEventListener('click', () => this.trackVisit(link.dataset.visitId));
+                });
+                document.querySelectorAll('.section-toggle').forEach(button => {
+                    button.addEventListener('click', () => {
+                        const section = button.closest('.webstack-section');
+                        const id = section.dataset.categoryId;
+                        const grid = section.querySelector('.webstack-grid');
+                        grid.hidden = !grid.hidden;
+                        button.setAttribute('aria-expanded', String(!grid.hidden));
+                        button.querySelector('.webstack-section-icon').textContent = grid.hidden ? '▸' : '▾';
+                        if (grid.hidden) this.state.collapsedCategories.add(id);
+                        else this.state.collapsedCategories.delete(id);
+                        storage.set('collapsedCategories', [...this.state.collapsedCategories]);
+                    });
+                });
                 // 渲染完成后绑定菜单事件
                 this.bindCardMenuEvents();
                 this.updateSortModeUI();
@@ -12508,6 +13058,41 @@
                 
                 // 📊 输出缓存统计
                 logger.debug(`🚀 图标缓存: ${this.iconCache.size}个域名已缓存`);
+            }
+
+            renderDeskPanel() {
+                const sites = new Map();
+                for (const entries of Object.values(this.state.websites)) {
+                    for (const entry of entries) {
+                        const items = entry.type === 'folder' ? entry.items || [] : [entry];
+                        for (const site of items) {
+                            if (site.id && /^https?:\/\//i.test(site.url)) sites.set(site.id, site);
+                        }
+                    }
+                }
+                const list = Array.from(sites.values());
+                const recentTime = site => Number(this.visitStats[site.id + '_lastVisit']) || 0;
+                const frequent = [...list].sort((a, b) => this.getVisitCount(b.id) - this.getVisitCount(a.id)).slice(0, 6);
+                const recent = list.filter(site => recentTime(site) > 0)
+                    .sort((a, b) => recentTime(b) - recentTime(a)).slice(0, 6);
+                const groups = [['常用网站', frequent], ['最近访问', recent]];
+                const markup = groups.filter(([, items]) => items.length).map(([title, items]) => `
+                    <section class="desk-group">
+                        <h2>${title}</h2>
+                        <div class="desk-links">
+                            ${items.map(site => `
+                                <a href="${this.escapeHtml(site.url)}" target="_blank" rel="noopener noreferrer"
+                                   data-visit-id="${this.escapeHtml(site.id)}" title="${this.escapeHtml(site.name)}">
+                                    <span class="desk-icon">
+                                        <span>${this.escapeHtml((site.name || '?').slice(0, 1))}</span>
+                                        <img loading="lazy" alt="" src="${this.escapeHtml(this.getFaviconUrl(this.extractDomain(site.url)))}"
+                                             onerror="this.hidden=true" onload="this.previousElementSibling.hidden=true">
+                                    </span>
+                                    <span>${this.escapeHtml(site.name)}</span>
+                                </a>`).join('')}
+                        </div>
+                    </section>`).join('');
+                return markup ? `<div class="desk-panel">${markup}</div>` : '';
             }
 
             getOrderedCategoryIds() {
@@ -16868,25 +17453,14 @@
                         this.state.currentCategory = current;
                     }
 
-                    // 恢复主题设置（保持原有逻辑）
                     const savedTheme = localStorage.getItem('pageTheme');
-                    const savedActiveColor = localStorage.getItem('activeColorIndex');
-
-                    if (savedTheme) {
-                        document.body.style.background = savedTheme;
-                        this.updateThemeColors(savedTheme);
-                    }
-
-                    if (savedActiveColor !== null) {
-                        document.querySelectorAll('.color-option').forEach((option, index) => {
-                            option.classList.toggle('active', savedTheme ? option.dataset.theme === savedTheme : index == savedActiveColor);
-                        });
-                        
-                        // 同步移动端主题选项
-                        document.querySelectorAll('.mobile-theme-option').forEach((option, index) => {
-                            option.classList.toggle('active', savedTheme ? option.dataset.theme === savedTheme : index == savedActiveColor);
-                        });
-                    }
+                    const options = Array.from(document.querySelectorAll('.navbar-color-picker .color-option'));
+                    const theme = options.find(option => option.dataset.theme === savedTheme) || options[1];
+                    this.updateThemeColors(theme.dataset.theme);
+                    this.state.browseMode = storage.get('browseMode') === 'single' ? 'single' : 'all';
+                    const collapsed = storage.get('collapsedCategories');
+                    this.state.collapsedCategories = new Set(Array.isArray(collapsed) ? collapsed : []);
+                    this.setDisplayStyle(storage.get('displayStyle'), false);
 
                     // 恢复暗黑模式设置
                     const savedDarkMode = localStorage.getItem('darkMode');

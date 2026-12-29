@@ -1,8 +1,8 @@
 <?php
 /**
- * Template Name: CoolAI 导航 v2.4.6
+ * Template Name: CoolAI 导航 v2.4.7
  * Description: CoolAI智能导航系统的WordPress页面模板（安全加固版）
- * Version: 2.4.6
+ * Version: 2.4.7
  * 
  * 此模板用于加载CoolAI导航页面，并注入WordPress配置
  * 注意：需要配合 mu-plugins/coolai-integration.php 使用
@@ -42,7 +42,7 @@ $wp_config = array(
     'accountUrl' => $is_logged_in ? esc_url(admin_url('profile.php')) : esc_url(wp_login_url()),
     'siteUrl' => esc_url(get_site_url()),
     'siteName' => sanitize_text_field(get_bloginfo('name')),
-    'version' => '2.4.6',
+    'version' => '2.4.7',
     'apiNamespace' => 'coolai/v1'
 );
 
@@ -69,7 +69,7 @@ if ($coolai_file && file_exists($coolai_file)) {
         $wp_config_json
     );
     
-    // 添加 CSP (Content Security Policy) 头部 - v2.4.6 已启用
+    // 添加 CSP (Content Security Policy) 头部 - v2.4.7 已启用
     header("Content-Security-Policy: default-src 'self' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https: cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https: fonts.googleapis.com; img-src 'self' data: https: blob:; font-src 'self' https: data: fonts.gstatic.com; connect-src 'self' https:;");
     
     // 添加其他安全头部
