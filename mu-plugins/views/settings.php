@@ -66,7 +66,7 @@ if (!defined('ABSPATH')) exit;
                                        min="1" max="168" step="1"
                                        style="width: 100px;">
                                 <span>小时</span>
-                                <p class="description">Favicon 缓存的有效期（默认: 12小时）</p>
+                                <p class="description">Favicon 地址的对象缓存有效期（默认: 12小时）</p>
                             </td>
                         </tr>
                         <tr>
@@ -104,7 +104,26 @@ if (!defined('ABSPATH')) exit;
                                            <?php checked($settings['auto_backup'], true); ?>>
                                     每天自动备份用户数据
                                 </label>
-                                <p class="description">备份文件将保存在 <code>/wp-content/coolai-backups/</code></p>
+                                <p class="description">由 WP-Cron 每日备份云端书签、分类、排序和设置，数据库保留最近 7 份。实际执行时间取决于站点定时任务。</p>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row">自动备份下载</th>
+                            <td>
+                                <?php
+                                $dates = get_option('coolai_backup_dates', array());
+                                $error = get_option('coolai_backup_error', '');
+                                if ($error) {
+                                    echo '<p>' . esc_html($error) . '</p>';
+                                }
+                                if (!$dates) {
+                                    echo '暂无备份';
+                                }
+                                foreach ($dates as $id) {
+                                    $url = add_query_arg(array('action' => 'coolai_download_backup', 'backup' => $id), admin_url('admin-post.php'));
+                                    echo '<a class="button" href="' . esc_url(wp_nonce_url($url, 'coolai_download_' . $id)) . '">' . esc_html($id) . ' JSON</a> ';
+                                }
+                                ?>
                             </td>
                         </tr>
                         <tr>
@@ -136,7 +155,7 @@ if (!defined('ABSPATH')) exit;
                                     启用详细日志记录
                                 </label>
                                 <p class="description">
-                                    日志文件: <code><?php echo WP_CONTENT_DIR . '/debug.log'; ?></code>
+                                    日志写入站点 PHP 错误日志，路径由服务器配置决定。
                                     <?php if (defined('WP_DEBUG') && WP_DEBUG): ?>
                                         <br><span class="coolai-badge coolai-badge-warning">WordPress 调试模式已启用</span>
                                     <?php endif; ?>
@@ -173,12 +192,12 @@ if (!defined('ABSPATH')) exit;
                             </td>
                         </tr>
                         <tr>
-                            <th scope="row">重建缓存</th>
+                            <th scope="row">清理图标缓存</th>
                             <td>
                                 <button type="button" class="button" onclick="coolaiRebuildCache()">
-                                    <span class="dashicons dashicons-update"></span> 重建
+                                    <span class="dashicons dashicons-update"></span> 清理
                                 </button>
-                                <p class="description">清空并重新生成所有缓存</p>
+                                <p class="description">清理自动生成的图标缓存，保留手动上传和来源未知的图标</p>
                             </td>
                         </tr>
                         <tr>
@@ -203,7 +222,7 @@ if (!defined('ABSPATH')) exit;
                     <table class="form-table">
                         <tr>
                             <th>插件版本</th>
-                            <td><code>v2.4.1</code></td>
+                            <td><code>v<?php echo esc_html(self::VERSION); ?></code></td>
                         </tr>
                         <tr>
                             <th>PHP 版本</th>
@@ -309,7 +328,7 @@ function coolaiCleanOrphanData() {
 }
 
 function coolaiRebuildCache() {
-    if (!confirm('确定要重建所有缓存吗？')) return;
+    if (!confirm('确定清理自动生成的图标缓存吗？')) return;
     
     jQuery.ajax({
         url: coolaiAdmin.ajaxurl,
@@ -321,7 +340,7 @@ function coolaiRebuildCache() {
         },
         success: function(response) {
             if (response.success) {
-                alert('缓存已清空！刷新页面后将自动重建。');
+                alert(response.data.message);
                 location.reload();
             }
         }

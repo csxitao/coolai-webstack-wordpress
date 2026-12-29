@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CoolAI Admin Panel
  * Description: CoolAI 导航系统的完整后台管理面板
- * Version: 2.4.7
+ * Version: 2.5.2
  * Author: CoolAI Team
  * 
  * 功能模块：
@@ -39,7 +39,7 @@ class CoolAI_Admin_Panel {
     /**
      * 插件版本
      */
-    const VERSION = '2.4.7';
+    const VERSION = '2.5.2';
     
     /**
      * 缓存变量（单次请求内有效）
@@ -69,11 +69,89 @@ class CoolAI_Admin_Panel {
      * 初始化钩子
      */
     private function init_hooks() {
+        add_action('init', array($this, 'schedule_backup'));
+        add_action('coolai_daily_backup', array($this, 'daily_backup'));
+        add_action('admin_post_coolai_download_backup', array($this, 'download_backup'));
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_enqueue_scripts', array($this, 'enqueue_admin_assets'));
         add_action('wp_ajax_coolai_admin_action', array($this, 'handle_ajax_action'));
     }
     
+    public function schedule_backup() {
+        $enabled = (bool) get_option('coolai_auto_backup', false);
+        $scheduled = wp_next_scheduled('coolai_daily_backup');
+        if ($enabled && !$scheduled) {
+            wp_schedule_event(time() + MINUTE_IN_SECONDS, 'daily', 'coolai_daily_backup');
+        } elseif (!$enabled && $scheduled) {
+            wp_clear_scheduled_hook('coolai_daily_backup');
+        }
+    }
+
+    public function daily_backup() {
+        if (!get_option('coolai_auto_backup', false)) {
+            return;
+        }
+        global $wpdb;
+        $records = $wpdb->get_results(
+            "SELECT user_id, meta_key, meta_value FROM {$wpdb->usermeta}
+             WHERE meta_key IN ('coolai_bookmarks_websites', 'coolai_bookmarks_categories',
+                'coolai_bookmarks_categoryOrder', 'coolai_categoryOrder', 'coolai_bookmarks_settings',
+                'coolai_bookmarks', 'coolai_websites', 'coolai_categories', 'coolai_settings', 'coolai_coolai_settings',
+                'coolai_user_data_websites', 'coolai_user_data_categories', 'coolai_folders')",
+            ARRAY_A
+        );
+        if ($wpdb->last_error || !$records) {
+            update_option('coolai_backup_error', '没有读到可备份的数据，请检查云端书签。', false);
+            return;
+        }
+        $backup = array('version' => self::VERSION, 'created' => current_time('mysql'), 'users' => array());
+        foreach ($records as $record) {
+            $backup['users'][$record['user_id']][$record['meta_key']] = maybe_unserialize($record['meta_value']);
+        }
+        $json = wp_json_encode($backup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $id = current_time('Ymd');
+        $key = 'coolai_snapshot_' . $id;
+        if (!$json || (!update_option($key, $json, false) && get_option($key) !== $json)) {
+            update_option('coolai_backup_error', '备份写入失败，请检查数据库和存储空间。', false);
+            return;
+        }
+        $dates = array_unique(array_merge(array($id), get_option('coolai_backup_dates', array())));
+        $keep = array_slice($dates, 0, 7);
+        update_option('coolai_backup_dates', $keep, false);
+        if (get_option('coolai_backup_dates') !== $keep) {
+            update_option('coolai_backup_error', '备份索引写入失败。', false);
+            return;
+        }
+        foreach (array_diff($dates, $keep) as $expired) {
+            delete_option('coolai_snapshot_' . $expired);
+        }
+        delete_option('coolai_backup_error');
+    }
+
+    public function download_backup() {
+        $this->require_access();
+        $id = sanitize_key($_GET['backup'] ?? '');
+        check_admin_referer('coolai_download_' . $id);
+        if (!in_array($id, get_option('coolai_backup_dates', array()), true)) {
+            wp_die('备份不存在。');
+        }
+        $json = get_option('coolai_snapshot_' . $id);
+        if (!$json) {
+            wp_die('无法读取该备份。');
+        }
+        nocache_headers();
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="coolai-' . $id . '.json"');
+        echo $json;
+        exit;
+    }
+
+    private function require_access($capability = 'manage_options') {
+        if (!current_user_can($capability)) {
+            wp_die('权限不足', '', array('response' => 403));
+        }
+    }
+
     /**
      * 添加管理菜单
      */
@@ -159,29 +237,13 @@ class CoolAI_Admin_Panel {
             return;
         }
         
-        // 加载样式
-        wp_enqueue_style(
-            'coolai-admin-style',
-            plugin_dir_url(__FILE__) . 'assets/admin-style.css',
-            array(),
-            self::VERSION
-        );
-        
-        // 加载脚本
-        wp_enqueue_script(
-            'coolai-admin-script',
-            plugin_dir_url(__FILE__) . 'assets/admin-script.js',
-            array('jquery'),
-            self::VERSION,
-            true
-        );
-        
+        wp_enqueue_script('jquery');
         // 传递数据到 JS
-        wp_localize_script('coolai-admin-script', 'coolaiAdmin', array(
+        wp_localize_script('jquery-core', 'coolaiAdmin', array(
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('coolai_admin_nonce'),
             'restNonce' => wp_create_nonce('wp_rest'),
-            'restUrl' => rest_url('coolai/v1/')
+            'faviconUrl' => rest_url('coolai/v1/favicon')
         ));
     }
     
@@ -189,6 +251,7 @@ class CoolAI_Admin_Panel {
      * 渲染仪表盘页面
      */
     public function render_dashboard() {
+        $this->require_access();
         $stats = $this->get_statistics();
         $recent_syncs = $this->get_recent_syncs(10);
         $active_users = $this->get_active_users(5);
@@ -200,6 +263,7 @@ class CoolAI_Admin_Panel {
      * 渲染所有书签页面
      */
     public function render_bookmarks() {
+        $this->require_access();
         $bookmarks_data = $this->get_all_bookmarks();
         
         // 调试信息
@@ -219,6 +283,7 @@ class CoolAI_Admin_Panel {
      * 渲染我的书签页面
      */
     public function render_my_bookmarks() {
+        $this->require_access('read');
         $user_id = get_current_user_id();
         $my_bookmarks = $this->get_user_bookmarks($user_id);
         
@@ -229,6 +294,7 @@ class CoolAI_Admin_Panel {
      * 渲染 Favicon 管理页面
      */
     public function render_favicons() {
+        $this->require_access();
         $favicon_stats = $this->get_favicon_statistics();
         $favicon_list = $this->get_favicon_list();
         
@@ -239,6 +305,7 @@ class CoolAI_Admin_Panel {
      * 渲染系统日志页面
      */
     public function render_logs() {
+        $this->require_access();
         $logs = $this->get_system_logs(100);
         
         include dirname(__FILE__) . '/views/logs.php';
@@ -248,6 +315,7 @@ class CoolAI_Admin_Panel {
      * 渲染系统设置页面
      */
     public function render_settings() {
+        $this->require_access();
         // 保存设置
         if (isset($_POST['coolai_save_settings']) && check_admin_referer('coolai_settings_nonce')) {
             $this->save_settings($_POST);
@@ -379,6 +447,13 @@ class CoolAI_Admin_Panel {
     /**
      * 统计 Favicon 数量
      */
+    private function icon_files($dir) {
+        $files = glob($dir . '/*') ?: array();
+        return array_filter($files, static function ($file) {
+            return is_file($file) && preg_match('/[.](png|jpe?g|ico|svg|gif|webp)$/i', $file);
+        });
+    }
+
     private function count_favicons() {
         $upload_dir = wp_upload_dir();
         $favicon_dir = $upload_dir['basedir'] . '/coolai_favicons';
@@ -387,7 +462,7 @@ class CoolAI_Admin_Panel {
             return 0;
         }
         
-        $files = glob($favicon_dir . '/*.{png,jpg,ico,svg,gif,webp}', GLOB_BRACE);
+        $files = $this->icon_files($favicon_dir);
         return count($files);
     }
     
@@ -870,7 +945,7 @@ class CoolAI_Admin_Panel {
         
         // 2. 获取文件系统缓存的 Favicon（优先显示最新的）
         if (is_dir($favicon_dir)) {
-            $files = glob($favicon_dir . '/*.{png,jpg,ico,svg,gif,webp}', GLOB_BRACE);
+            $files = $this->icon_files($favicon_dir);
             
             // 按文件修改时间倒序排序，确保最新的文件优先
             usort($files, function($a, $b) {
@@ -880,7 +955,11 @@ class CoolAI_Admin_Panel {
             foreach ($files as $file) {
                 $filename = basename($file);
                 // 提取域名（去掉扩展名）
-                $domain = pathinfo($filename, PATHINFO_FILENAME);
+                $domain = preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME));
+                $manual = get_option('coolai_manual_icon_' . md5($domain), '');
+                if ($manual && $manual !== $filename && is_file($favicon_dir . '/' . basename($manual))) {
+                    continue;
+                }
                 
                 // 严格去重：跳过已存在的域名
                 if (isset($all_domains[$domain])) {
@@ -900,7 +979,7 @@ class CoolAI_Admin_Panel {
                     'age' => human_time_diff($modified, current_time('timestamp')),
                     'status' => 'cached',
                     'has_file' => true,
-                    'source' => 'auto' // 标记为自动缓存
+                    'source' => $manual === $filename ? 'upload' : 'auto'
                 );
                 
                 // 标记域名已添加
@@ -921,7 +1000,7 @@ class CoolAI_Admin_Panel {
             $favicons[] = array(
                 'domain' => $domain,
                 'filename' => '',
-                'url' => rest_url('coolai/v1/favicon?domain=' . urlencode($domain)),
+                'url' => add_query_arg('domain', $domain, rest_url('coolai/v1/favicon')),
                 'size' => 'N/A',
                 'size_bytes' => 0,
                 'modified' => 'N/A',
@@ -1024,11 +1103,12 @@ class CoolAI_Admin_Panel {
      * 保存设置
      */
     private function save_settings($post_data) {
-        update_option('coolai_enable_api', isset($post_data['enable_api']));
-        update_option('coolai_cache_duration', intval($post_data['cache_duration']));
-        update_option('coolai_rate_limit', intval($post_data['rate_limit']));
+        update_option('coolai_enable_api', (int) isset($post_data['enable_api']));
+        update_option('coolai_cache_duration', max(1, min(168, intval($post_data['cache_duration'] ?? 12))));
+        update_option('coolai_rate_limit', max(10, min(1000, intval($post_data['rate_limit'] ?? 100))));
         update_option('coolai_auto_backup', isset($post_data['auto_backup']));
         update_option('coolai_debug_mode', isset($post_data['debug_mode']));
+        $this->schedule_backup();
     }
     
     /**
@@ -1057,6 +1137,9 @@ class CoolAI_Admin_Panel {
             case 'delete_favicon':
                 $domain = isset($_POST['domain']) ? sanitize_text_field($_POST['domain']) : '';
                 $result = $this->delete_favicon($domain);
+                if (is_wp_error($result)) {
+                    wp_send_json_error($result->get_error_message());
+                }
                 wp_send_json_success($result);
                 break;
             
@@ -1085,42 +1168,55 @@ class CoolAI_Admin_Panel {
             return array('message' => '缓存目录不存在', 'count' => 0);
         }
         
-        $files = glob($favicon_dir . '/*.{png,jpg,ico,svg,gif,webp}', GLOB_BRACE);
+        $files = $this->icon_files($favicon_dir);
         $count = 0;
         
         foreach ($files as $file) {
+            $filename = basename($file);
+            $domain = preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME));
+            $hash = md5($domain);
+            // 早期版本没有标记文件来源，批量清理时保留这些文件。
+            if (get_option('coolai_manual_icon_' . $hash) === $filename ||
+                (get_option('coolai_auto_icon_' . $hash) !== $filename && $filename !== $domain . '.auto.png')) {
+                continue;
+            }
             if (unlink($file)) {
+                delete_option('coolai_auto_icon_' . $hash);
+                wp_cache_delete('coolai_favicon_' . $hash, 'coolai_favicons');
                 $count++;
             }
         }
-        
-        // 清理内存缓存
-        wp_cache_flush();
-        
-        return array('message' => "已清理 {$count} 个图标文件", 'count' => $count);
+        return array('message' => "已清理 {$count} 个自动图标，已保留手动及来源未知的文件。", 'count' => $count);
     }
-    
-    /**
-     * 删除单个 Favicon
-     */
+
     private function delete_favicon($domain) {
-        $upload_dir = wp_upload_dir();
-        $favicon_dir = $upload_dir['basedir'] . '/coolai_favicons';
-        $safe_filename = sanitize_file_name($domain) . '.png';
-        $file_path = $favicon_dir . '/' . $safe_filename;
-        
-        if (file_exists($file_path) && unlink($file_path)) {
-            delete_option('coolai_manual_icon_' . md5(strtolower($domain)));
-            // 清理缓存
-            $cache_key = 'coolai_favicon_' . md5($domain);
-            wp_cache_delete($cache_key, 'coolai_favicons');
-            
-            return array('message' => '已删除');
+        $domain = strtolower(trim($domain));
+        if (!preg_match('/^[a-z0-9-]+(?:[.][a-z0-9-]+)*$/D', $domain)) {
+            return new WP_Error('invalid_domain', '无效的域名');
         }
-        
-        return array('message' => '文件不存在或删除失败');
+        $dir = wp_upload_dir()['basedir'] . '/coolai_favicons';
+        $count = 0;
+        $failed = false;
+        foreach ($this->icon_files($dir) as $file) {
+            $name = pathinfo($file, PATHINFO_FILENAME);
+            if ($name !== $domain && $name !== $domain . '.auto') {
+                continue;
+            }
+            if (unlink($file)) {
+                $count++;
+            } else {
+                $failed = true;
+            }
+        }
+        wp_cache_delete('coolai_favicon_' . md5($domain), 'coolai_favicons');
+        if (!$count || $failed) {
+            return new WP_Error('delete_failed', '文件不存在或删除不完整，请检查目录权限。');
+        }
+        delete_option('coolai_manual_icon_' . md5($domain));
+        delete_option('coolai_auto_icon_' . md5($domain));
+        return array('message' => '已删除该域名的图标');
     }
-    
+
     /**
      * 导出所有数据
      */
@@ -1164,10 +1260,11 @@ class CoolAI_Admin_Panel {
         }
         
         // 检测文件类型
-        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-        $mime_type = finfo_file($finfo, $file_tmp);
-        finfo_close($finfo);
-        
+        if (!class_exists('finfo')) {
+            return new WP_Error('fileinfo_missing', '请启用 PHP Fileinfo 扩展后上传图标。');
+        }
+        $mime_type = (new finfo(FILEINFO_MIME_TYPE))->file($file_tmp);
+
         // 只允许图片类型
         $allowed_types = array('image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon', 'image/webp');
         if (!in_array($mime_type, $allowed_types)) {
@@ -1200,26 +1297,32 @@ class CoolAI_Admin_Panel {
             wp_mkdir_p($favicon_dir);
         }
         
-        // 删除该域名的旧文件（所有格式）
-        $old_files = glob($favicon_dir . '/' . sanitize_file_name($domain) . '.*');
-        foreach ($old_files as $old_file) {
-            @unlink($old_file);
-        }
-        
-        // 保存新文件
         $safe_filename = sanitize_file_name($domain) . '.' . $extension;
         $target_path = $favicon_dir . '/' . $safe_filename;
-        
-        if (!move_uploaded_file($file_tmp, $target_path)) {
-            return new WP_Error('save_failed', '文件保存失败');
+        $temp = tempnam($favicon_dir, 'coolai-');
+        if (!$temp || !move_uploaded_file($file_tmp, $temp) || !rename($temp, $target_path)) {
+            if ($temp && is_file($temp)) {
+                wp_delete_file($temp);
+            }
+            return new WP_Error('save_failed', '图标保存失败，已保留原文件');
         }
-        
+
         // 设置文件权限
         @chmod($target_path, 0644);
         
         // 记录手动上传的文件，避免自动更新覆盖用户选择。
-        update_option('coolai_manual_icon_' . md5(strtolower($domain)), $safe_filename, false);
-        // 清理缓存
+        $manual_key = 'coolai_manual_icon_' . md5($domain);
+        update_option($manual_key, $safe_filename, false);
+        if (get_option($manual_key) !== $safe_filename) {
+            return new WP_Error('save_failed', '图标记录保存失败，请检查数据库。');
+        }
+        delete_option('coolai_auto_icon_' . md5($domain));
+        foreach ($this->icon_files($favicon_dir) as $old) {
+            $stem = pathinfo($old, PATHINFO_FILENAME);
+            if (basename($old) !== $safe_filename && ($stem === $domain || $stem === $domain . '.auto')) {
+                wp_delete_file($old);
+            }
+        }
         $cache_key = 'coolai_favicon_' . md5(strtolower($domain));
         wp_cache_delete($cache_key, 'coolai_favicons');
         

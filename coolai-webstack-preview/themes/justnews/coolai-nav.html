@@ -3,7 +3,7 @@
     ========================================
     CoolAI WebStack 导航系统 - WordPress 集成版
     ========================================
-    版本：v2.4.7
+    版本：v2.5.2
     最后更新：2026-07-15
     
     核心功能：
@@ -3961,7 +3961,7 @@
             top: calc(100% + 12px);
             left: 0;
             width: 520px;
-            max-height: 500px;
+            max-height: min(500px, 70dvh);
             overflow-y: auto;
             background: white;
             border: 1px solid rgba(0, 0, 0, 0.08);
@@ -3977,6 +3977,7 @@
             -webkit-backdrop-filter: blur(20px) saturate(180%);
         }
 
+        .engine-dropdown.show,
         .search-engine-selector:hover .engine-dropdown,
         .engine-dropdown:hover {
             opacity: 1;
@@ -4355,16 +4356,15 @@
             }
 
             /* 移动端搜索引擎下拉菜单优化 */
-            .engine-dropdown {
-                width: 90vw;
-                max-width: 400px;
-                left: 50%;
-                transform: translateX(-50%) translateY(-10px);
-                max-height: 400px;
+            .search-engine-selector {
+                position: static;
             }
 
-            .engine-dropdown.show {
-                transform: translateX(-50%) translateY(0);
+            .engine-dropdown {
+                width: min(90vw, 400px, 100%);
+                left: 50%;
+                transform: translateX(-50%) translateY(-10px);
+                max-height: min(400px, 64dvh);
             }
 
             .engine-grid {
@@ -5990,16 +5990,28 @@
             --shadow: 0 2px 6px rgba(27, 43, 65, .045);
         }
 
+        .desk-rail-top, .desk-rail-bottom {
+            display: contents;
+        }
+
         body[data-style="lumina"] {
-            --canvas-gradient: radial-gradient(ellipse at 15% 8%, #ffdfae, transparent 42%),
-                radial-gradient(ellipse at 93% 20%, #c5e9de, transparent 48%),
-                radial-gradient(ellipse at 50% 100%, var(--mist), transparent 60%), var(--canvas);
+            --canvas-gradient: radial-gradient(ellipse at 12% 11%, #ffe7bd90, transparent 42%),
+                radial-gradient(ellipse at 91% 15%, #baeae590, transparent 47%),
+                radial-gradient(ellipse at 51% 99%, var(--mist), transparent 65%), var(--canvas);
+            --desk-edge: #ffffffce;
+            --desk-active: linear-gradient(145deg, #fff6d8, #ffe3a2);
+            --desk-shadow: 0 12px 35px -14px #41596f43, inset 0 1px 0 #fff8;
+            --desk-light: linear-gradient(140deg, #fff6, transparent 70%);
             --surface: var(--glass);
             --rail: var(--glass);
             --shadow: 0 8px 24px -10px rgba(52, 60, 77, .18);
         }
 
         body[data-style="lumina"]:is(.dark-mode, [data-tone="night"]) {
+            --desk-edge: #bad7f83b;
+            --desk-active: linear-gradient(145deg, #564b35, #423c32);
+            --desk-shadow: 0 12px 35px -14px #07102080, inset 0 1px 0 #fff2;
+            --desk-light: linear-gradient(140deg, #ffffff0c, transparent 70%);
             --canvas-gradient: radial-gradient(ellipse at 15% 8%, #3a4058, transparent 47%),
                 radial-gradient(ellipse at 92% 18%, #20404a, transparent 46%),
                 linear-gradient(160deg, #202c42, #131b2a);
@@ -6270,7 +6282,56 @@
 
         body.bookmarks-visible[data-style="lumina"] :is(.website-card, .website-card-compact, .add-website-card, .add-website-card-compact) {
             border-radius: 20px;
-            backdrop-filter: blur(10px);
+            border-color: var(--desk-edge);
+            background: var(--desk-light), var(--glass) !important;
+            box-shadow: 0 5px 16px #42557312, inset 0 1px 0 #fff6;
+            backdrop-filter: blur(12px);
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .desk-group {
+            border-color: var(--desk-edge);
+            box-shadow: var(--desk-shadow);
+        }
+
+        body.bookmarks-visible[data-style="lumina"]:not(.sort-mode) .webstack-grid :is(.website-card, .website-card-compact):hover {
+            border-color: var(--desk-edge);
+            box-shadow: 0 10px 26px #6d8ca93d, 0 0 20px #ffffff85;
+        }
+
+        body.bookmarks-visible[data-style="lumina"]:is(.dark-mode, [data-tone="night"]):not(.sort-mode) .webstack-grid :is(.website-card, .website-card-compact):hover {
+            box-shadow: 0 8px 20px #101e323d, 0 0 18px #a4d7ff30;
+        }
+
+        body.bookmarks-visible[data-style="lumina"].sort-mode .webstack-grid :is(.website-card, .website-card-compact) {
+            backdrop-filter: none;
+            box-shadow: none;
+            transform: none;
+        }
+
+        body.bookmarks-visible[data-style="lumina"].sort-mode .webstack-grid :is(.website-card, .website-card-compact):hover {
+            border-color: var(--gold);
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .webstack-grid.websites-compact .website-icon-compact {
+            width: 36px;
+            height: 36px;
+            margin-bottom: 10px;
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .webstack-grid.websites-compact .website-title-compact {
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .webstack-grid .website-card.selected,
+        body.bookmarks-visible[data-style="lumina"] .webstack-grid .website-card-compact.selected {
+            border-color: var(--gold);
+            box-shadow: 0 0 0 2px var(--gold);
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .search-container {
+            position: relative;
+            z-index: 30;
         }
 
         body.bookmarks-visible[data-style="lumina"] .search-form {
@@ -6358,6 +6419,30 @@
             font-weight: 600;
         }
 
+        .icon-letter {
+            display: grid;
+            place-items: center;
+            width: 100%;
+            height: 100%;
+            background: var(--selected);
+            color: var(--accent);
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .folder :is(.folder-icon-item, .folder-icon-item-compact) .icon-letter {
+            font-size: inherit;
+            border-radius: inherit;
+        }
+
+        .navbar-logo .icon-letter {
+            width: 38px;
+            height: 38px;
+        }
+
+        .navbar-logo .icon-letter[hidden] { display: none; }
+
         .desk-icon img, .desk-icon > span {
             grid-area: 1 / 1;
         }
@@ -6369,47 +6454,767 @@
             object-fit: contain;
         }
 
+        /* 工作台与书桌共用书签操作，导航和首页按风格独立布局。 */
+        .settings-menu-item[hidden], .desk-icon [hidden] { display: none; }
+        .workspace-tools, .desk-nav, .desk-clock, .workspace-mobile,
+        .workspace-shade, .desk-pin, .desk-mobile-nav {
+            display: none;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .workspace-tools,
+        body.bookmarks-visible[data-style="lumina"] .desk-nav {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .workspace-tools button, .desk-nav button, .workspace-mobile button,
+        .desk-mobile-nav button, .desk-pin, .desk-folder, .desk-all {
+            color: var(--ink);
+            background: transparent;
+            border: 0;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 13px;
+            padding: 9px 12px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .workspace-tools button:hover, .desk-nav :is(button, a):hover, .desk-folder:hover,
+        .desk-all:hover, .desk-mobile-nav button:hover, .desk-pin:hover {
+            background: var(--hover);
+        }
+
+        .workspace-tools button[aria-pressed="true"], .desk-nav button[aria-current="page"],
+        .desk-mobile-nav button[aria-current="page"], .desk-pin[aria-pressed="true"] {
+            background: var(--selected);
+            color: var(--accent);
+        }
+
+        .workspace-tools .workspace-add {
+            background: #f5c44f;
+            color: #3b2b0f;
+            font-weight: 600;
+        }
+
+        .workspace-tools .workspace-add:hover {
+            background: #edb533;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .search-container {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            background: var(--panel) !important;
+            border-bottom: 1px solid var(--line);
+            backdrop-filter: blur(18px);
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .search-form {
+            flex: 1;
+            min-width: 0;
+            max-width: none;
+            margin: 0;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .workspace-tools {
+            flex-shrink: 0;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-section-header {
+            margin-bottom: 18px;
+            font-size: 17px;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid {
+            grid-template-columns: repeat(auto-fill, minmax(min(275px, 100%), 1fr));
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-card {
+            min-height: 88px;
+            padding: 16px;
+            grid-template-columns: 44px minmax(0, 1fr);
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-desc {
+            font-size: 12px;
+        }
+
+        body.bookmarks-visible[data-style="minimal"] .webstack-grid.websites-grid .website-title {
+            font-size: 15px;
+        }
+
+        body.bookmarks-visible[data-style="lumina"] .desk-nav {
+            width: 100%;
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .desk-return {
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+
+        .desk-nav :is(button, a) {
+            color: var(--muted);
+            text-decoration: none;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            min-height: 38px;
+        }
+
+        .desk-nav svg, .desk-mobile-nav svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.7;
+            stroke-linejoin: round;
+            stroke-linecap: round;
+        }
+
+        body.bookmarks-visible[data-style="lumina"][data-desk="home"] .desk-clock {
+            display: flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 16px;
+            color: var(--ink);
+            margin-bottom: 22px;
+        }
+
+        .desk-clock time {
+            font-size: clamp(44px, 5vw, 72px);
+            line-height: 1;
+            letter-spacing: -.05em;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .desk-clock span {
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        body.bookmarks-visible[data-style="lumina"][data-desk="home"] .search-form {
+            max-width: 680px;
+            height: 50px;
+            border-radius: 26px;
+        }
+
+        body.bookmarks-visible[data-style="lumina"][data-desk="home"] .search-btn {
+            height: 50px;
+            border-radius: 0 26px 26px 0;
+        }
+
+        .desk-panel {
+            grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+            gap: 20px;
+        }
+
+        .desk-group {
+            padding: 24px;
+            min-width: 0;
+            border-radius: 26px;
+            backdrop-filter: blur(18px);
+        }
+
+        .desk-group h2 {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 17px;
+            font-weight: 600;
+            margin-bottom: 14px;
+        }
+
+        .desk-all {
+            padding: 6px 8px;
+            font-weight: 500;
+            color: var(--accent);
+        }
+
+        .desk-frequent {
+            grid-row: span 2;
+        }
+
+        .desk-frequent .desk-links {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .desk-shortcut {
+            position: relative;
+            min-width: 0;
+        }
+
+        .desk-frequent .desk-shortcut a {
+            flex-direction: column;
+            justify-content: center;
+            gap: 12px;
+            min-height: 118px;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            background: var(--surface);
+            font-weight: 500;
+        }
+
+        .desk-frequent .desk-shortcut a:hover {
+            background: var(--selected);
+        }
+
+        .desk-frequent .desk-icon, .desk-frequent .desk-icon img {
+            width: 38px;
+            height: 38px;
+            border-radius: 11px;
+            font-size: 19px;
+        }
+
+        .desk-shortcut a > span:last-child {
+            max-width: 100%;
+        }
+
+        .desk-pin {
+            display: grid;
+            place-items: center;
+            width: 28px;
+            height: 28px;
+            padding: 0;
+            color: var(--muted);
+            font-size: 17px;
+        }
+
+        .desk-shortcut .desk-pin {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+        }
+
+        .webstack-grid .desk-pin {
+            position: absolute;
+            top: 5px;
+            left: 5px;
+            z-index: 2;
+        }
+
+        body[data-style="lumina"] .webstack-grid .desk-pin:not([aria-pressed="true"]) {
+            opacity: 0;
+        }
+
+        body[data-style="lumina"] .webstack-grid :is(.website-card, .website-card-compact):hover .desk-pin,
+        body[data-style="lumina"] .webstack-grid .desk-pin:focus-visible {
+            opacity: 1;
+        }
+
+        .desk-recent .desk-links, .desk-folders .desk-links {
+            grid-template-columns: 1fr;
+            gap: 4px;
+        }
+
+        .desk-folder {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 9px;
+            text-align: left;
+        }
+
+        .desk-folder strong {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 500;
+        }
+
+        .desk-folder small, .desk-empty {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .desk-folder svg {
+            width: 22px;
+            height: 20px;
+            fill: var(--gold);
+        }
+
         @media (min-width: 901px) {
+            body.bookmarks-visible[data-style="minimal"] {
+                padding-left: 236px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .top-navbar,
+            body.bookmarks-visible[data-style="minimal"].sidebar-compact .top-navbar:hover {
+                width: 236px;
+                padding: 24px 18px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] :is(.search-container, .bookmarks-container) {
+                width: min(1260px, 100%);
+                padding-left: 32px;
+                padding-right: 32px;
+            }
+
             body.bookmarks-visible[data-style="minimal"] .search-container {
-                position: sticky;
-                top: 0;
+                position: relative;
                 z-index: 30;
-                padding-top: 12px;
-                padding-bottom: 12px;
-                margin-top: 12px;
-                margin-bottom: 8px;
+                margin-top: 0;
+                padding-block: 20px;
+                margin-bottom: 22px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .category-tab {
+                min-height: 42px;
+                font-size: 14px;
+                border-radius: 10px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"].sidebar-compact {
+                padding-left: 72px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"].sidebar-compact .top-navbar:not(:hover) {
+                width: 72px;
+                padding-inline: 10px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"].sidebar-autohide {
+                padding-left: 0;
+            }
+
+            body.bookmarks-visible[data-style="minimal"].sidebar-open :is(.sidebar-float-menu, .sidebar-float-toggle) {
+                left: 250px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] {
+                padding-left: 116px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"].desk-expanded {
+                padding-left: 260px;
             }
 
             body.bookmarks-visible[data-style="lumina"] .top-navbar {
-                inset: 14px auto 14px 12px;
-                height: calc(100vh - 28px);
-                border: 1px solid var(--line);
-                border-radius: 23px;
-                backdrop-filter: blur(24px) saturate(135%);
-                box-shadow: 0 10px 36px -12px rgba(42, 57, 82, .22);
+                inset: 18px auto 18px 18px;
+                width: 80px;
+                height: auto;
+                padding: 0;
+                gap: 14px;
+                justify-content: center;
+                align-items: stretch;
+                background: transparent !important;
+                border: 0;
+                box-shadow: none;
+                pointer-events: none;
             }
 
-            body.bookmarks-visible[data-style="lumina"].sidebar-autohide .top-navbar {
-                transform: translateX(calc(-100% - 16px));
+            body.bookmarks-visible[data-style="lumina"].desk-expanded .top-navbar {
+                width: 224px;
             }
 
-            body.bookmarks-visible[data-style="lumina"].sidebar-autohide.sidebar-open .top-navbar {
-                transform: none;
+            body.bookmarks-visible[data-style="lumina"] :is(.desk-rail-top, .desk-rail-bottom) {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+                padding: 12px;
+                pointer-events: auto;
+                border: 1px solid var(--desk-edge);
+                border-radius: 25px;
+                background: var(--glass);
+                backdrop-filter: blur(24px) saturate(130%);
+                box-shadow: var(--desk-shadow);
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .desk-rail-top {
+                flex-shrink: 0;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .desk-rail-bottom {
+                flex: 0 1 540px;
+                min-height: 0;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-left {
+                display: none;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-center {
+                padding: 0 2px;
+                border: 0;
+                scrollbar-width: thin;
+                scrollbar-gutter: stable both-edges;
+                scrollbar-color: transparent transparent;
+                overscroll-behavior: contain;
+            }
+
+            body.bookmarks-visible[data-style="lumina"]:not(.desk-expanded) .navbar-center {
+                padding-inline: 0;
+                scrollbar-width: none;
+            }
+
+            body.bookmarks-visible[data-style="lumina"]:not(.desk-expanded) .navbar-center::-webkit-scrollbar {
+                display: none;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-center:is(:hover, :focus-within) {
+                scrollbar-color: #94a7bd88 transparent;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-center::-webkit-scrollbar {
+                width: 4px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-center::-webkit-scrollbar-thumb {
+                background: transparent;
+                border-radius: 6px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-center:hover::-webkit-scrollbar-thumb {
+                background: #94a7bd88;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-right {
+                flex-direction: column;
+                align-items: center;
+                padding-top: 10px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"].desk-expanded .navbar-right {
+                flex-direction: row;
+                justify-content: center;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] :is(.category-tab, .desk-nav button, .desk-nav a) {
+                justify-content: center;
+                min-height: 42px;
+                padding: 7px;
+                border-radius: 14px;
+                color: var(--muted);
+                gap: 10px;
+            }
+
+            .category-tab[data-desk-icon="cpu"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2020v2%22%2F%3E%3Cpath%20d%3D%22M12%202v2%22%2F%3E%3Cpath%20d%3D%22M17%2020v2%22%2F%3E%3Cpath%20d%3D%22M17%202v2%22%2F%3E%3Cpath%20d%3D%22M2%2012h2%22%2F%3E%3Cpath%20d%3D%22M2%2017h2%22%2F%3E%3Cpath%20d%3D%22M2%207h2%22%2F%3E%3Cpath%20d%3D%22M20%2012h2%22%2F%3E%3Cpath%20d%3D%22M20%2017h2%22%2F%3E%3Cpath%20d%3D%22M20%207h2%22%2F%3E%3Cpath%20d%3D%22M7%2020v2%22%2F%3E%3Cpath%20d%3D%22M7%202v2%22%2F%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%2216%22%20rx%3D%222%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%228%22%20width%3D%228%22%20height%3D%228%22%20rx%3D%221%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="newspaper"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M15%2018h-5%22%2F%3E%3Cpath%20d%3D%22M18%2014h-8%22%2F%3E%3Cpath%20d%3D%22M4%2022h16a2%202%200%200%200%202-2V4a2%202%200%200%200-2-2H8a2%202%200%200%200-2%202v16a2%202%200%200%201-4%200v-9a2%202%200%200%201%202-2h2%22%2F%3E%3Crect%20width%3D%228%22%20height%3D%224%22%20x%3D%2210%22%20y%3D%226%22%20rx%3D%221%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="shopping-bag"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M16%2010a4%204%200%200%201-8%200%22%2F%3E%3Cpath%20d%3D%22M3.103%206.034h17.794%22%2F%3E%3Cpath%20d%3D%22M3.4%205.467a2%202%200%200%200-.4%201.2V20a2%202%200%200%200%202%202h14a2%202%200%200%200%202-2V6.667a2%202%200%200%200-.4-1.2l-2-2.667A2%202%200%200%200%2017%202H7a2%202%200%200%200-1.6.8z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="clapperboard"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22m12.296%203.464%203.02%203.956%22%2F%3E%3Cpath%20d%3D%22M20.2%206%203%2011l-.9-2.4c-.3-1.1.3-2.2%201.3-2.5l13.5-4c1.1-.3%202.2.3%202.5%201.3z%22%2F%3E%3Cpath%20d%3D%22M3%2011h18v8a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2z%22%2F%3E%3Cpath%20d%3D%22m6.18%205.276%203.1%203.899%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="wrench"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M14.7%206.3a1%201%200%200%200%200%201.4l1.6%201.6a1%201%200%200%200%201.4%200l3.106-3.105c.32-.322.863-.22.983.218a6%206%200%200%201-8.259%207.057l-7.91%207.91a1%201%200%200%201-2.999-3l7.91-7.91a6%206%200%200%201%207.057-8.259c.438.12.54.662.219.984z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="star"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11.525%202.295a.53.53%200%200%201%20.95%200l2.31%204.679a2.123%202.123%200%200%200%201.595%201.16l5.166.756a.53.53%200%200%201%20.294.904l-3.736%203.638a2.123%202.123%200%200%200-.611%201.878l.882%205.14a.53.53%200%200%201-.771.56l-4.618-2.428a2.122%202.122%200%200%200-1.973%200L6.396%2021.01a.53.53%200%200%201-.77-.56l.881-5.139a2.122%202.122%200%200%200-.611-1.879L2.16%209.795a.53.53%200%200%201%20.294-.906l5.165-.755a2.122%202.122%200%200%200%201.597-1.16z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="landmark"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M10%2018v-7%22%2F%3E%3Cpath%20d%3D%22M11.12%202.198a2%202%200%200%201%201.76.006l7.866%203.847c.476.233.31.949-.22.949H3.474c-.53%200-.695-.716-.22-.949z%22%2F%3E%3Cpath%20d%3D%22M14%2018v-7%22%2F%3E%3Cpath%20d%3D%22M18%2018v-7%22%2F%3E%3Cpath%20d%3D%22M3%2022h18%22%2F%3E%3Cpath%20d%3D%22M6%2018v-7%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="shopping-cart"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%228%22%20cy%3D%2221%22%20r%3D%221%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2221%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M2.05%202.05h2l2.66%2012.42a2%202%200%200%200%202%201.58h9.78a2%202%200%200%200%201.95-1.57l1.65-7.43H5.12%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="code-xml"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22m18%2016%204-4-4-4%22%2F%3E%3Cpath%20d%3D%22m6%208-4%204%204%204%22%2F%3E%3Cpath%20d%3D%22m14.5%204-5%2016%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="book-open"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%207v14%22%2F%3E%3Cpath%20d%3D%22M3%2018a1%201%200%200%201-1-1V4a1%201%200%200%201%201-1h5a4%204%200%200%201%204%204%204%204%200%200%201%204-4h5a1%201%200%200%201%201%201v13a1%201%200%200%201-1%201h-6a3%203%200%200%200-3%203%203%203%200%200%200-3-3z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="palette"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2022a1%201%200%200%201%200-20%2010%209%200%200%201%2010%209%205%205%200%200%201-5%205h-2.25a1.75%201.75%200%200%200-1.4%202.8l.3.4a1.75%201.75%200%200%201-1.4%202.8z%22%2F%3E%3Ccircle%20cx%3D%2213.5%22%20cy%3D%226.5%22%20r%3D%22.5%22%20fill%3D%22currentColor%22%2F%3E%3Ccircle%20cx%3D%2217.5%22%20cy%3D%2210.5%22%20r%3D%22.5%22%20fill%3D%22currentColor%22%2F%3E%3Ccircle%20cx%3D%226.5%22%20cy%3D%2212.5%22%20r%3D%22.5%22%20fill%3D%22currentColor%22%2F%3E%3Ccircle%20cx%3D%228.5%22%20cy%3D%227.5%22%20r%3D%22.5%22%20fill%3D%22currentColor%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="cloud"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M17.5%2019H9a7%207%200%201%201%206.71-9h1.79a4.5%204.5%200%201%201%200%209Z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            .category-tab[data-desk-icon="folder"] {
+                --category-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M20%2020a2%202%200%200%200%202-2V8a2%202%200%200%200-2-2h-7.9a2%202%200%200%201-1.69-.9L9.6%203.9A2%202%200%200%200%207.93%203H4a2%202%200%200%200-2%202v13a2%202%200%200%200%202%202Z%22%2F%3E%3C%2Fsvg%3E");
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .category-tab::before {
+                content: '';
+                width: 21px;
+                height: 21px;
+                flex: none;
+                background: currentColor;
+                mask: var(--category-icon) center / contain no-repeat;
+            }
+
+            body.bookmarks-visible[data-style="lumina"]:not(.desk-expanded) .category-tab > *,
+            body.bookmarks-visible[data-style="lumina"]:not(.desk-expanded) .desk-nav :is(button, a) span {
+                display: none;
+            }
+
+            body.bookmarks-visible[data-style="lumina"].desk-expanded :is(.category-tab, .desk-nav button, .desk-nav a) {
+                justify-content: flex-start;
+                padding-inline: 11px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .category-tab > span:first-child {
+                min-width: 0;
+                flex: 1;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .category-tab.active,
+            body.bookmarks-visible[data-style="lumina"] .desk-nav button[aria-current="page"] {
+                color: var(--accent);
+                background: var(--desk-active) !important;
+                box-shadow: inset 0 1px 0 #fff6, 0 4px 14px #bf8e2824;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-theme-container {
+                position: relative;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-theme-container .navbar-color-picker {
+                position: absolute;
+                width: max-content;
+                min-width: 0;
+                padding: 10px 12px;
+                flex-wrap: nowrap;
+                left: calc(100% + 10px) !important;
+                right: auto !important;
+                top: 50% !important;
+                bottom: auto !important;
+                transform: translateY(-50%);
+                background: var(--panel);
+                overflow: visible;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-color-picker::before {
+                content: '';
+                position: absolute;
+                inset: 0 100% 0 -12px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-color-picker .color-option {
+                outline: 1px solid #8999a53d;
+                outline-offset: 1px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .navbar-settings-menu {
+                left: calc(100% + 12px) !important;
+                right: auto !important;
+                top: auto !important;
+                bottom: 0 !important;
+                max-height: calc(100vh - 40px);
+                background: var(--surface);
+            }
+
+            body.bookmarks-visible[data-style="lumina"] :is(.search-container, .bookmarks-container) {
+                width: min(1340px, 100%);
+                padding-inline: 36px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"][data-desk="home"] .search-container {
+                margin: clamp(38px, 8vh, 92px) auto 30px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"][data-desk="home"] .bookmarks-container {
+                width: min(1040px, 100%);
+                padding-inline: 28px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .webstack-grid.websites-compact {
+                grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+                gap: 12px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .webstack-grid.websites-grid {
+                grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+                gap: 14px;
             }
         }
 
         @media (max-width: 900px) {
-            body.bookmarks-visible[data-style="lumina"] .top-navbar {
-                backdrop-filter: blur(20px);
-                border-radius: 0 0 18px 18px;
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) {
+                padding: 12px 0 72px;
             }
 
-            body.bookmarks-visible .navbar-settings-menu {
-                max-height: calc(100dvh - 108px);
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .top-navbar {
+                inset: 0 auto 0 0;
+                height: 100dvh;
+                width: min(280px, 82vw);
+                flex-direction: column;
+                align-items: stretch;
+                flex-wrap: nowrap;
+                padding: 20px 16px;
+                border-radius: 0 20px 20px 0;
+                transform: translateX(-105%);
+                visibility: hidden;
+                z-index: 10010;
+            }
+
+            body.bookmarks-visible.workspace-open .top-navbar {
+                transform: none;
+                visibility: visible;
+            }
+
+            body.bookmarks-visible.workspace-open .workspace-shade {
+                display: block;
+                position: fixed;
+                inset: 0;
+                background: rgba(15, 24, 42, .35);
+                z-index: 10009;
+                border: 0;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .navbar-center {
+                flex: 1;
+                overflow-y: auto;
+                order: 2;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .navbar-categories {
+                flex-direction: column;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .category-tab {
+                width: 100%;
+                min-width: 0;
+                max-width: none;
+                min-height: 42px;
+                font-size: 14px;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .navbar-right {
+                order: 3;
+                margin: 0;
+                padding-top: 12px;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .navbar-left {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+            }
+
+            body.bookmarks-visible:is([data-style="minimal"], [data-style="lumina"]) .workspace-mobile {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin: 0 14px;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .search-container {
+                position: sticky;
+                top: 0;
+                z-index: 30;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding-block: 12px;
+                margin-top: 0;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .search-form {
+                flex-basis: 100%;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .workspace-tools {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            body.bookmarks-visible[data-style="minimal"] .workspace-tools button {
+                padding: 8px 10px;
+            }
+
+            #deskExpand, body.bookmarks-visible[data-style="lumina"] .workspace-mobile {
+                display: none;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .desk-nav {
+                flex-direction: row;
+                justify-content: center;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .desk-mobile-nav {
+                display: flex;
+                position: fixed;
+                bottom: max(12px, env(safe-area-inset-bottom));
+                left: 50%;
+                transform: translateX(-50%);
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-radius: 24px;
+                box-shadow: var(--shadow);
+                backdrop-filter: blur(20px);
+                z-index: 990;
+                padding: 5px;
+                gap: 4px;
+            }
+
+            .desk-mobile-nav button {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 11px 14px;
+                border-radius: 18px;
+            }
+
+            body.bookmarks-visible[data-style="lumina"] .desk-clock {
+                margin: 12px 0 18px;
+            }
+
+            .desk-panel {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 14px;
             }
 
             .desk-group {
-                padding: 14px;
+                padding: 16px;
+                border-radius: 20px;
+            }
+
+            .desk-frequent .desk-links {
+                gap: 8px;
+            }
+
+            .desk-frequent .desk-shortcut a {
+                min-height: 96px;
+                padding: 12px 6px;
+            }
+
+            .desk-shortcut .desk-pin {
+                top: 0;
+                right: 0;
+            }
+
+            body[data-style="lumina"] .webstack-grid .desk-pin:not([aria-pressed="true"]) {
+                opacity: 1;
+            }
+
+            body.bookmarks-visible.workspace-open .navbar-settings-menu,
+            body.bookmarks-visible.workspace-open .navbar-color-picker {
+                top: 12px !important;
+                left: 12px !important;
+                right: auto !important;
+                max-height: calc(100dvh - 24px);
+            }
+        }
+
+        @media (max-width: 360px) {
+            .desk-frequent .desk-links {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
 
@@ -6625,11 +7430,207 @@
             line-height: 1.45;
             overflow-wrap: anywhere;
         }
+        .engine-dropdown [hidden], #engineManager [hidden] {
+            display: none !important;
+        }
+
+        .engine-dropdown .engine-option {
+            min-width: 0;
+        }
+
+        .engine-dropdown .engine-option.active {
+            padding-right: 26px;
+        }
+
+        .engine-badge {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #5166ae;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .engine-option .engine-badge {
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+        }
+
+        #manageEngines, #engineManager button {
+            border: none;
+            border-radius: 9px;
+            padding: 8px 12px;
+            color: inherit;
+            background: transparent;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        #manageEngines {
+            display: block;
+            width: 100%;
+            margin-top: 12px;
+            color: #566880;
+            font-size: 13px;
+            background: #f4f6fa;
+        }
+
+        #manageEngines:hover, #engineManager button:hover {
+            background: #8796af25;
+        }
+
+        #engineManager {
+            width: min(420px, 92vw);
+            max-height: 85dvh;
+            margin: auto;
+            padding: 20px;
+            border: 1px solid var(--line, #e0e5ec);
+            border-radius: 20px;
+            background: var(--panel, white);
+            color: var(--ink, #243348);
+            font-size: 14px;
+            box-shadow: 0 14px 52px #192f5326;
+        }
+
+        #engineManager::backdrop {
+            background: #18253940;
+            backdrop-filter: blur(5px);
+        }
+
+        #engineManager :is(header, footer, .engine-row) {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #engineManager header {
+            justify-content: space-between;
+            font-size: 17px;
+            margin-bottom: 14px;
+        }
+
+        #engineManager footer {
+            justify-content: flex-end;
+            margin-top: 16px;
+        }
+
+        #engineManager .engine-primary {
+            background: #465da4;
+            color: white;
+        }
+
+        #engineManager .engine-primary:hover {
+            background: #344c95;
+        }
+
+        #engineList > button {
+            width: 100%;
+        }
+
+        #engineRows {
+            max-height: 48dvh;
+            overflow-y: auto;
+            margin-top: 10px;
+        }
+
+        #engineManager .engine-row {
+            padding: 4px 0;
+            border-bottom: 1px solid var(--line, #e0e5ec);
+        }
+
+        .engine-row span {
+            flex: 1;
+            overflow-wrap: anywhere;
+        }
+
+        .engine-row button {
+            flex-shrink: 0;
+        }
+
+        .engine-row button[data-action="remove"] {
+            color: #c24d48;
+        }
+
+        #engineEditor label {
+            display: block;
+            margin: 12px 0 6px;
+        }
+
+        #engineEditor :is(input, select) {
+            display: block;
+            width: 100%;
+            border: 1px solid var(--line, #ccd6e2);
+            color: inherit;
+            background: var(--panel, white);
+            padding: 10px;
+            margin-top: 6px;
+            border-radius: 9px;
+            font: inherit;
+        }
+
+        #engineMessage {
+            color: #c24d48;
+            margin-top: 10px;
+        }
+
+        #engineMessage:empty {
+            display: none;
+        }
+
+        .search-engine-selector:hover::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: 0;
+            height: 12px;
+            width: 100%;
+        }
+
+        @media (max-width: 900px) {
+            .engine-dropdown.show,
+            .search-engine-selector:hover .engine-dropdown,
+            .engine-dropdown:hover {
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+
+        @media (hover: none) {
+            .search-engine-selector:hover .engine-dropdown:not(.show) {
+                visibility: hidden;
+                opacity: 0;
+            }
+        }
     </style>
 </head>
 
 <body data-style="webstack" data-tone="blue">
-    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.4.7</span>
+    <dialog id="engineManager" aria-labelledby="engineManagerTitle">
+        <header>
+            <strong id="engineManagerTitle">管理搜索引擎</strong>
+            <button type="button" data-action="close" aria-label="关闭">×</button>
+        </header>
+        <section id="engineList">
+            <button type="button" class="engine-primary" data-action="add">＋ 添加搜索引擎</button>
+            <div id="engineRows"></div>
+        </section>
+        <form id="engineEditor" hidden>
+            <label>名称<input name="engineName" required maxlength="24" placeholder="例如 Wikipedia"></label>
+            <label>搜索网址<input name="template" required maxlength="2048" placeholder="https://zh.wikipedia.org/wiki/{query}"></label>
+            <small>用 {query} 代表搜索词，支持 HTTPS 网址。</small>
+            <label>分组<select name="group"></select></label>
+            <footer>
+                <button type="button" data-action="cancel">取消</button>
+                <button class="engine-primary" type="submit">保存</button>
+            </footer>
+        </form>
+        <p role="status" id="engineMessage"></p>
+    </dialog>
+    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.5.2</span>
     <!-- ===== 页面主体内容 ===== -->
     
     <!-- 左上角导航链接：返回CoolAI主页（默认显示房子图标，书签显示时变为Logo）-->
@@ -6641,240 +7642,259 @@
     </a>
 
     <!-- 新增：顶部导航栏（书签显示时出现）-->
+    <button type="button" class="workspace-shade" aria-label="关闭分类栏"></button>
     <div class="top-navbar" id="topNavbar">
-        <!-- 左侧：Logo -->
-        <div class="navbar-left">
-            <a href="https://coolai.top" target="new" class="navbar-logo">
-                <img src="https://coolai.top/wp-content/uploads/ico.png" alt="CoolAI">
-            </a>
+        <div class="desk-rail-top">
+            <!-- 左侧：Logo -->
+            <div class="navbar-left">
+                <a href="https://coolai.top" target="new" class="navbar-logo">
+                    <img src="https://coolai.top/wp-content/uploads/ico.png" alt="CoolAI"
+                         onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                    <span class="icon-letter" hidden>C</span>
+                </a>
+            </div>
+
+            <nav class="desk-nav" aria-label="书桌导航">
+                <a href="https://coolai.top" target="_blank" rel="noopener" title="CoolAI 主页" aria-label="CoolAI 主页">
+                    <svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg><span>网站主页</span>
+                </a>
+                <button type="button" data-desk-go="all" title="全部书签" aria-label="全部书签">
+                    <svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></svg><span>全部书签</span>
+                </button>
+                <button type="button" id="deskExpand" title="展开或收起侧栏" aria-label="展开或收起侧栏" aria-expanded="false">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg><span>展开侧栏</span>
+                </button>
+            </nav>
+
         </div>
-
-        <!-- 中间：分类导航 -->
-        <div class="navbar-center">
-            <div class="navbar-categories" id="navbarCategories">
-                <div class="category-tab active default-category" data-category="ai" draggable="true">
-                    <span>AI 工具</span>
-                    <span class="category-count">0</span>
-                    <button class="category-rename" title="重命名分类">✎</button>
-                    <button class="category-delete" title="删除分类">×</button>
-                </div>
-                <div class="category-tab" data-category="news" draggable="true">
-                    <span>资讯媒体</span>
-                    <span class="category-count">0</span>
-                    <button class="category-rename" title="重命名分类">✎</button>
-                    <button class="category-delete" title="删除分类">×</button>
-                </div>
-                <div class="category-tab" data-category="shopping" draggable="true">
-                    <span>购物网站</span>
-                    <span class="category-count">0</span>
-                    <button class="category-rename" title="重命名分类">✎</button>
-                    <button class="category-delete" title="删除分类">×</button>
-                </div>
-                <div class="category-tab" data-category="entertainment" draggable="true">
-                    <span>娱乐影音</span>
-                    <span class="category-count">0</span>
-                    <button class="category-rename" title="重命名分类">✎</button>
-                    <button class="category-delete" title="删除分类">×</button>
-                </div>
-                <div class="category-tab" data-category="tools" draggable="true">
-                    <span>实用工具</span>
-                    <span class="category-count">0</span>
-                    <button class="category-rename" title="重命名分类">✎</button>
-                    <button class="category-delete" title="删除分类">×</button>
-                </div>
-                <div class="add-category-btn" title="添加新分类">+</div>
-            </div>
-        </div>
-
-        <!-- 右侧：控制按钮 -->
-        <div class="navbar-right">
-            <!-- 主题选择器 -->
-            <div class="navbar-theme-container">
-                <svg class="navbar-icon" viewBox="0 0 24 24" fill="currentColor" title="主题设置">
-                    <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-                </svg>
-                <div class="navbar-color-picker">
-                    <div class="color-option active" style="background: #f5f6f8;" data-theme="#f5f6f8" title="雾灰"></div>
-                    <div class="color-option" style="background: #eef6ff;" data-theme="linear-gradient(135deg, #f5f9ff 0%, #e8f2ff 100%)" title="雾蓝"></div>
-                    <div class="color-option" style="background: #f3faf4;" data-theme="linear-gradient(135deg, #f7fbf5 0%, #eaf6ec 100%)" title="浅绿"></div>
-                    <div class="color-option" style="background: #fbf7ef;" data-theme="linear-gradient(135deg, #fbf8f1 0%, #f2eadb 100%)" title="暖白"></div>
-                    <div class="color-option" style="background: #20232b;" data-theme="linear-gradient(135deg, #20232b 0%, #111318 100%)" title="夜灰"></div>
+        <div class="desk-rail-bottom">
+            <!-- 中间：分类导航 -->
+            <div class="navbar-center">
+                <div class="navbar-categories" id="navbarCategories">
+                    <div class="category-tab active default-category" data-category="ai" draggable="true">
+                        <span>AI 工具</span>
+                        <span class="category-count">0</span>
+                        <button class="category-rename" title="重命名分类">✎</button>
+                        <button class="category-delete" title="删除分类">×</button>
+                    </div>
+                    <div class="category-tab" data-category="news" draggable="true">
+                        <span>资讯媒体</span>
+                        <span class="category-count">0</span>
+                        <button class="category-rename" title="重命名分类">✎</button>
+                        <button class="category-delete" title="删除分类">×</button>
+                    </div>
+                    <div class="category-tab" data-category="shopping" draggable="true">
+                        <span>购物网站</span>
+                        <span class="category-count">0</span>
+                        <button class="category-rename" title="重命名分类">✎</button>
+                        <button class="category-delete" title="删除分类">×</button>
+                    </div>
+                    <div class="category-tab" data-category="entertainment" draggable="true">
+                        <span>娱乐影音</span>
+                        <span class="category-count">0</span>
+                        <button class="category-rename" title="重命名分类">✎</button>
+                        <button class="category-delete" title="删除分类">×</button>
+                    </div>
+                    <div class="category-tab" data-category="tools" draggable="true">
+                        <span>实用工具</span>
+                        <span class="category-count">0</span>
+                        <button class="category-rename" title="重命名分类">✎</button>
+                        <button class="category-delete" title="删除分类">×</button>
+                    </div>
+                    <div class="add-category-btn" title="添加新分类">+</div>
                 </div>
             </div>
 
-            <!-- 设置菜单 -->
-            <div class="navbar-settings-container">
-                <svg class="navbar-icon" viewBox="0 0 24 24" fill="currentColor" title="设置">
-                    <path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/>
-                </svg>
-                <div class="navbar-settings-menu">
-                    <div class="settings-menu-section">显示</div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z" />
-                        </svg>
-                        <span>书签显示</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsBookmarkToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
+            <!-- 右侧：控制按钮 -->
+            <div class="navbar-right">
+                <!-- 主题选择器 -->
+                <div class="navbar-theme-container">
+                    <svg class="navbar-icon" viewBox="0 0 24 24" fill="currentColor" title="主题设置">
+                        <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
+                    </svg>
+                    <div class="navbar-color-picker">
+                        <div class="color-option active" style="background: #f5f6f8;" data-theme="#f5f6f8" title="雾灰"></div>
+                        <div class="color-option" style="background: #eef6ff;" data-theme="linear-gradient(135deg, #f5f9ff 0%, #e8f2ff 100%)" title="雾蓝"></div>
+                        <div class="color-option" style="background: #f3faf4;" data-theme="linear-gradient(135deg, #f7fbf5 0%, #eaf6ec 100%)" title="浅绿"></div>
+                        <div class="color-option" style="background: #fbf7ef;" data-theme="linear-gradient(135deg, #fbf8f1 0%, #f2eadb 100%)" title="暖白"></div>
+                        <div class="color-option" style="background: #20232b;" data-theme="linear-gradient(135deg, #20232b 0%, #111318 100%)" title="夜灰"></div>
                     </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M7 17h2v-2H7v2zm0-8h2V7H7v2zm4 8h2v-2h-2v2zm0-8h2V7h-2v2zm4 8h2v-2h-2v2zm0-8h2V7h-2v2zm-8 4h2v-2H7v2zm4 0h2v-2h-2v2zm4 0h2v-2h-2v2z"/>
-                            <path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.11 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm0 16H5V5h14v14z"/>
-                        </svg>
-                        <span>计数显示</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsCountToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
-                        </svg>
-                        <span>访问统计</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsVisitStatsToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-section">布局</div>
-                    <label class="layout-choice">
-                        显示风格
-                        <select id="displayStyle">
-                            <option value="webstack">WebStack</option>
-                            <option value="minimal">极简工作台</option>
-                            <option value="lumina">浮光书桌</option>
-                        </select>
-                    </label>
-                    <label class="layout-choice" id="browseModeRow" hidden>
-                        分类浏览
-                        <select id="browseMode">
-                            <option value="all">全部滚动</option>
-                            <option value="single">单分类</option>
-                        </select>
-                    </label>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" />
-                        </svg>
-                        <span>小卡片</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsViewToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M9 2c-1.05 0-2.05.16-3 .46 4.06 1.27 7 5.06 7 9.54 0 4.48-2.94 8.27-7 9.54.95.3 1.95.46 3 .46 5.52 0 10-4.48 10-10S14.52 2 9 2z" />
-                        </svg>
-                        <span>暗黑模式</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsDarkModeToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
-                        </svg>
-                        <span>锁定分类</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsLockCategoriesToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M7 3h10v2H7V3zm0 16h10v2H7v-2zm-4-6h18v-2H3v2zm3-5l-3 4 3 4v-3h12v3l3-4-3-4v3H6V8z"/>
-                        </svg>
-                        <span>排序模式</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsSortModeToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M4 5h16v4H4V5zm0 5h10v4H4v-4zm0 5h16v4H4v-4z"/>
-                        </svg>
-                        <span>窄侧栏</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsSidebarCompactToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="settings-menu-item">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M4 4h6v16H4V4zm8 0h8v3h-8V4zm0 5h8v3h-8V9zm0 5h8v3h-8v-3z"/>
-                        </svg>
-                        <span>自动隐藏</span>
-                        <label class="toggle-switch">
-                            <input type="checkbox" id="settingsSidebarAutoHideToggle">
-                            <span class="toggle-slider"></span>
-                        </label>
-                    </div>
-                    <!-- 移动端专用：主题选择 -->
-                    <div class="settings-menu-item mobile-only-item" style="display: none;">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
-                        </svg>
-                        <span>主题</span>
-                    </div>
-                    <div class="settings-menu-section">数据</div>
-                    <div class="settings-menu-item settings-menu-action" id="resetDisplaySettingsMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 5V2L7 7l5 5V8c2.76 0 5 2.24 5 5 0 1.02-.31 1.97-.84 2.76l1.46 1.46A6.96 6.96 0 0 0 19 13c0-3.86-3.14-7-7-7zm-5 5.24-1.46-1.46A6.96 6.96 0 0 0 5 13c0 3.86 3.14 7 7 7v3l5-5-5-5v4c-2.76 0-5-2.24-5-5 0-1.02.31-1.97.84-2.76z"/>
-                        </svg>
-                        <span>恢复默认显示设置</span>
-                    </div>
-                    <!-- 移动端专用：登录 -->
-                    <div class="settings-menu-item mobile-only-item" style="display: none;" id="mobileLoginMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-                        </svg>
-                        <span>登录</span>
-                    </div>
-                    <!-- 批量添加网站 -->
-                    <div class="settings-menu-item" id="batchAddMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-                        </svg>
-                        <span>批量添加网站</span>
-                    </div>
-                    <!-- 批量选择 -->
-                    <div class="settings-menu-item" id="batchSelectMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                        </svg>
-                        <span>批量选择</span>
-                    </div>
-                    <!-- 数据导入导出 -->
-                    <div class="settings-menu-item" id="exportDataMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2z"/>
-                        </svg>
-                        <span>导出数据</span>
-                    </div>
-                    <div class="settings-menu-item" id="importDataMenuItem">
-                        <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6-.67l2.59 2.58L17 12.5l-5-5-5 5 1.41 1.41L11 11.33V21h2z"/>
-                        </svg>
-                        <span>导入数据</span>
-                    </div>
-                    <input type="file" id="importFileInput" accept=".json" style="display: none;">
                 </div>
-            </div>
 
-            <!-- 登录按钮 -->
-            <button class="navbar-login-btn" id="navbarLoginBtn">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
-                </svg>
-                <span>登录</span>
-            </button>
+                <!-- 设置菜单 -->
+                <div class="navbar-settings-container">
+                    <svg class="navbar-icon" viewBox="0 0 24 24" fill="currentColor" title="设置">
+                        <path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/>
+                    </svg>
+                    <div class="navbar-settings-menu">
+                        <div class="settings-menu-section">显示</div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z" />
+                            </svg>
+                            <span>书签显示</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsBookmarkToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M7 17h2v-2H7v2zm0-8h2V7H7v2zm4 8h2v-2h-2v2zm0-8h2V7h-2v2zm4 8h2v-2h-2v2zm0-8h2V7h-2v2zm-8 4h2v-2H7v2zm4 0h2v-2h-2v2zm4 0h2v-2h-2v2z"/>
+                                <path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.11 0 2-.9 2-2V5c0-1.1-.89-2-2-2zm0 16H5V5h14v14z"/>
+                            </svg>
+                            <span>计数显示</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsCountToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                            </svg>
+                            <span>访问统计</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsVisitStatsToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-section">布局</div>
+                        <label class="layout-choice">
+                            显示风格
+                            <select id="displayStyle">
+                                <option value="webstack">WebStack</option>
+                                <option value="minimal">极简工作台</option>
+                                <option value="lumina">浮光书桌</option>
+                            </select>
+                        </label>
+                        <label class="layout-choice" id="browseModeRow" hidden>
+                            分类浏览
+                            <select id="browseMode">
+                                <option value="all">全部滚动</option>
+                                <option value="single">单分类</option>
+                            </select>
+                        </label>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" />
+                            </svg>
+                            <span>小卡片</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsViewToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M9 2c-1.05 0-2.05.16-3 .46 4.06 1.27 7 5.06 7 9.54 0 4.48-2.94 8.27-7 9.54.95.3 1.95.46 3 .46 5.52 0 10-4.48 10-10S14.52 2 9 2z" />
+                            </svg>
+                            <span>暗黑模式</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsDarkModeToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
+                            </svg>
+                            <span>锁定分类</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsLockCategoriesToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M7 3h10v2H7V3zm0 16h10v2H7v-2zm-4-6h18v-2H3v2zm3-5l-3 4 3 4v-3h12v3l3-4-3-4v3H6V8z"/>
+                            </svg>
+                            <span>排序模式</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsSortModeToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M4 5h16v4H4V5zm0 5h10v4H4v-4zm0 5h16v4H4v-4z"/>
+                            </svg>
+                            <span>窄侧栏</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsSidebarCompactToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <div class="settings-menu-item">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M4 4h6v16H4V4zm8 0h8v3h-8V4zm0 5h8v3h-8V9zm0 5h8v3h-8v-3z"/>
+                            </svg>
+                            <span>自动隐藏</span>
+                            <label class="toggle-switch">
+                                <input type="checkbox" id="settingsSidebarAutoHideToggle">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </div>
+                        <!-- 移动端专用：主题选择 -->
+                        <div class="settings-menu-item mobile-only-item" style="display: none;">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z" />
+                            </svg>
+                            <span>主题</span>
+                        </div>
+                        <div class="settings-menu-section">数据</div>
+                        <div class="settings-menu-item settings-menu-action" id="resetDisplaySettingsMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 5V2L7 7l5 5V8c2.76 0 5 2.24 5 5 0 1.02-.31 1.97-.84 2.76l1.46 1.46A6.96 6.96 0 0 0 19 13c0-3.86-3.14-7-7-7zm-5 5.24-1.46-1.46A6.96 6.96 0 0 0 5 13c0 3.86 3.14 7 7 7v3l5-5-5-5v4c-2.76 0-5-2.24-5-5 0-1.02.31-1.97.84-2.76z"/>
+                            </svg>
+                            <span>恢复默认显示设置</span>
+                        </div>
+                        <!-- 移动端专用：登录 -->
+                        <div class="settings-menu-item mobile-only-item" style="display: none;" id="mobileLoginMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                            </svg>
+                            <span>登录</span>
+                        </div>
+                        <!-- 批量添加网站 -->
+                        <div class="settings-menu-item" id="batchAddMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                            </svg>
+                            <span>批量添加网站</span>
+                        </div>
+                        <!-- 批量选择 -->
+                        <div class="settings-menu-item" id="batchSelectMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                            </svg>
+                            <span>批量选择</span>
+                        </div>
+                        <!-- 数据导入导出 -->
+                        <div class="settings-menu-item" id="exportDataMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6 .67l2.59-2.58L17 11.5l-5 5-5-5 1.41-1.41L11 12.67V3h2z"/>
+                            </svg>
+                            <span>导出数据</span>
+                        </div>
+                        <div class="settings-menu-item" id="importDataMenuItem">
+                            <svg class="settings-menu-icon" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M19 12v7H5v-7H3v7c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-7h-2zm-6-.67l2.59 2.58L17 12.5l-5-5-5 5 1.41 1.41L11 11.33V21h2z"/>
+                            </svg>
+                            <span>导入数据</span>
+                        </div>
+                        <input type="file" id="importFileInput" accept=".json" style="display: none;">
+                    </div>
+                </div>
+
+                <!-- 登录按钮 -->
+                <button class="navbar-login-btn" id="navbarLoginBtn">
+                    <svg viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                    </svg>
+                    <span>登录</span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -6912,7 +7932,16 @@
     </div>
 
     <!-- ===== 搜索区域 ===== -->
+    <div class="workspace-mobile">
+        <button type="button" id="openWorkspace" aria-controls="topNavbar" aria-expanded="false">☰ 分类与设置</button>
+    </div>
+    <nav class="desk-mobile-nav" aria-label="书桌导航">
+        <button type="button" data-desk-go="home">首页</button>
+        <button type="button" id="deskCategories" aria-controls="topNavbar" aria-expanded="false">分类</button>
+        <button type="button" id="deskSearch">搜索</button>
+    </nav>
     <div class="search-container" id="searchContainer">
+        <div class="desk-clock"><time id="deskTime"></time><span id="deskDate"></span></div>
         <!-- CoolAI Logo：可点击返回主页，带有悬停效果（书签未显示时显示）-->
         <a href="https://coolai.top" target="new" class="search-logo-link" id="searchLogoLink"
             style="display: inline-block; margin-bottom: 20px; transition: transform 0.3s ease;"
@@ -6932,7 +7961,7 @@
         <form class="search-form" id="searchForm">
             <!-- 搜索引擎选择器（新增下拉菜单）-->
             <div class="search-engine-selector">
-                <div class="search-logo" id="searchLogo">
+                <div class="search-logo" id="searchLogo" role="button" tabindex="0" aria-label="选择搜索引擎" aria-controls="engineDropdown">
                     <!-- 现代搜索图标 -->
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="11" cy="11" r="8"></circle>
@@ -7076,6 +8105,7 @@
                             </div>
                         </div>
                     </div>
+                    <button type="button" id="manageEngines">管理搜索引擎</button>
                 </div>
             </div>
             <!-- 搜索输入框 -->
@@ -7091,6 +8121,11 @@
             <!-- 搜索按钮 -->
             <button type="submit" class="search-btn">搜索</button>
         </form>
+        <div class="workspace-tools" role="group" aria-label="卡片布局">
+            <button type="button" data-card-view="grid">信息卡</button>
+            <button type="button" data-card-view="compact">图标墙</button>
+            <button type="button" class="workspace-add">＋ 添加网站</button>
+        </div>
         <!-- 操作提示文字（书签未显示时显示）-->
         <div class="switch-hint" id="switchHint">点击右上角按钮或搜索框左侧图标切换搜索引擎</div>
         
@@ -7503,7 +8538,7 @@
     <script>
         /* ===== 配置管理层 ===== */
         const CONFIG = {
-            VERSION: '2.4.7',
+            VERSION: '2.5.2',
             TONES: ['gray', 'blue', 'green', 'cream', 'night'],
             // 存储键名配置
             STORAGE_KEYS: {
@@ -8128,6 +9163,26 @@
                 return this.isLoggedIn;
             }
             
+            canSync() {
+                return this.checkLoginStatus() && this.config.syncEnabled !== false;
+            }
+
+            canRefreshIcons() {
+                return this.checkLoginStatus() && this.config.canRefreshIcons === true;
+            }
+
+            restEndpoint(endpoint) {
+                const base = new URL(this.getApiConfig().restUrl, location.href);
+                const path = new URL(endpoint, base);
+                if (base.searchParams.has('rest_route')) {
+                    base.searchParams.set('rest_route', path.pathname);
+                } else {
+                    base.pathname = base.pathname.replace(/\/$/, '') + path.pathname;
+                }
+                path.searchParams.forEach((value, key) => base.searchParams.set(key, value));
+                return base.href;
+            }
+
             // 获取用户信息
             getUserInfo() {
                 return this.userInfo;
@@ -8152,9 +9207,13 @@
             // 登出
             logout(clearLocalData = false) {
                 if (clearLocalData) {
+                    if (dataSync.getSyncStatus().queueLength > 0 &&
+                        !confirm('还有未同步的本地改动。完全退出将删除这些改动，确定继续吗？')) return;
                     // 完全退出：清除所有本地数据
-                    this.clearAllLocalData();
-                    console.log('[WP Integration] 已清除所有本地数据（完全退出）');
+                    if (!this.clearAllLocalData()) {
+                        alert('浏览器未能完整清理本地数据，请检查站点存储。');
+                    }
+
                 } else {
                     // 普通退出：仅提示
                     console.log('[WP Integration] 保留本地数据（普通退出）');
@@ -8168,28 +9227,27 @@
             // 清除所有本地数据（完全退出时使用）
             clearAllLocalData() {
                 try {
-                    // 1. 清除 localStorage
-                    const keysToRemove = [];
-                    for (let i = 0; i < localStorage.length; i++) {
-                        const key = localStorage.key(i);
-                        // 清除所有 CoolAI 相关数据
-                        if (key && (key.startsWith('coolai_') || key.startsWith('categories_') || key.startsWith('bookmarks_'))) {
-                            keysToRemove.push(key);
+                    const legacyKeys = new Set([
+                        'searchHistory', 'visitStats', 'pageTheme', 'activeColorIndex', 'darkMode',
+                        'searchEngine', 'bookmarksVisible', 'showCounts', 'viewMode', 'currentCategory'
+                    ]);
+                    for (const store of [localStorage, sessionStorage]) {
+                        for (const key of Object.keys(store)) {
+                            if (legacyKeys.has(key) || /^(coolai_|categories_|bookmarks_)/.test(key)) {
+                                store.removeItem(key);
+                            }
                         }
                     }
-                    keysToRemove.forEach(key => localStorage.removeItem(key));
-                    
-                    // 2. 清除 sessionStorage
-                    sessionStorage.clear();
-                    
+
                     // 3. 清除 IndexedDB（如果使用）
                     if (window.indexedDB) {
                         indexedDB.deleteDatabase('coolai-db');
                     }
                     
-                    console.log(`[WP Integration] 已清除 ${keysToRemove.length} 条本地数据`);
+                    return true;
                 } catch (error) {
                     console.error('[WP Integration] 清除本地数据失败:', error);
+                    return false;
                 }
             }
             
@@ -8289,11 +9347,8 @@
                 const maxRetries = 3;
                 const baseDelay = 1000; // 基础延迟1秒
                 
-                // 修复URL拼接：移除restUrl末尾斜杠或endpoint开头斜杠
-                const baseUrl = config.restUrl.replace(/\/$/, ''); // 移除末尾斜杠
-                const path = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
-                const url = `${baseUrl}${path}`;
-                
+                const url = this.restEndpoint(endpoint);
+
                 const defaultOptions = {
                     method: 'GET',
                     headers: {
@@ -8374,14 +9429,17 @@
             }
 
             async save(key, data, options = {}) {
-                const { remote = true, immediate = false } = options;
+                const { immediate = false } = options;
+                const remote = options.remote !== false && wpIntegration.canSync();
                 const stored = storage.get(key);
                 const revision = options.revision ?? (stored?.userId === this.userId ? stored.revision : '') ?? '';
                 const task = {
                     key, data: JSON.parse(JSON.stringify(data)), revision,
                     timestamp: Date.now(), userId: this.userId, retries: 0
                 };
-                this.saveLocal(key, task.data, revision, remote);
+                // 暂停同步期间保留待同步标识，避免重新启用时被旧云端数据覆盖。
+                const paused = wpIntegration.checkLoginStatus() && wpIntegration.config.syncEnabled === false;
+                this.saveLocal(key, task.data, revision, remote || paused);
                 if (!remote) return;
                 this.enqueueSyncTask(task);
                 if (immediate) {
@@ -8401,7 +9459,7 @@
                 } = options;
                 
                 // 如果在线且优先远程
-                if (this.isOnline && preferRemote) {
+                if (this.isOnline && preferRemote && wpIntegration.canSync()) {
                     try {
                         const remote = await this.readRemote(key);
                         if (remote.data !== null && !storage.get(key)) {
@@ -8543,7 +9601,7 @@
             }
 
             processOfflineQueue() {
-                if (!wpIntegration.checkLoginStatus() || !this.isOnline) return;
+                if (!wpIntegration.canSync() || !this.isOnline) return;
                 for (const key of this.syncKeys()) {
                     const record = storage.get(key);
                     if (record?.pending && record.userId === this.userId &&
@@ -8622,7 +9680,9 @@
                     currentCategory: CONFIG.DEFAULTS.CATEGORY,
                     currentView: CONFIG.DEFAULTS.VIEW,
                     displayStyle: 'webstack',
-                    browseMode: 'all',
+                    browseMode: 'single',
+                    deskPage: 'home',
+                    pinnedSites: [],
                     collapsedCategories: new Set(),
                     bookmarksVisible: false,
                     showCounts: CONFIG.DEFAULTS.SHOW_COUNTS,
@@ -8698,6 +9758,10 @@
                 
                 badge.style.display = 'inline-block';
                 badge.className = 'sync-status-badge ' + status;
+                if (wpIntegration.config.syncEnabled === false) {
+                    badge.textContent = '仅本机';
+                    return;
+                }
                 
                 switch (status) {
                     case 'online':
@@ -8714,6 +9778,10 @@
             
             // 显示同步状态详情和操作选项
             showSyncStatus() {
+                if (wpIntegration.config.syncEnabled === false) {
+                    this.showSaveNotification('管理员已关闭云同步，改动保存在本机', 'info');
+                    return;
+                }
                 const status = dataSync.getSyncStatus();
                 const lastSyncTime = status.lastSyncTime 
                     ? new Date(status.lastSyncTime).toLocaleString('zh-CN') 
@@ -9106,6 +10174,7 @@
             // ===== 登录后数据合并功能 =====
             // 登录后检查并处理本地数据
             async handleLoginDataMerge() {
+                if (!wpIntegration.canSync()) return;
                 // 检查是否已登录
                 const isLoggedIn = wpIntegration.checkLoginStatus();
                 logger.info('🔍 检查登录状态:', isLoggedIn);
@@ -9620,6 +10689,8 @@
                     if (!container || !menu || !document.body.classList.contains('bookmarks-visible')) {
                         return;
                     }
+                    if (this.state.displayStyle === 'lumina' && window.innerWidth > 900 &&
+                        menu.classList.contains('navbar-color-picker')) return;
                     const rect = container.getBoundingClientRect();
                     const menuWidth = menu.offsetWidth || menu.getBoundingClientRect().width || 240;
                     const menuHeight = menu.offsetHeight || menu.getBoundingClientRect().height || 260;
@@ -9719,13 +10790,7 @@
                 this.setupSidebarToolMenus();
 
                 // 搜索引擎下拉菜单
-                document.querySelectorAll('.engine-option').forEach(option => {
-                    option.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const engine = option.dataset.engine;
-                        this.switchToEngine(engine);
-                    });
-                });
+                this.setupEngineManager();
 
                 // 收藏区域切换（右上角书签图标）
                 document.querySelector('.bookmark-toggle-icon').addEventListener('click', () => this.toggleBookmarks());
@@ -9763,6 +10828,7 @@
                     });
                 });
 
+                this.bindWorkspaceControls();
                 document.getElementById('displayStyle').addEventListener('change', event => {
                     this.setDisplayStyle(event.target.value);
                 });
@@ -9856,6 +10922,9 @@
                     settingsSortModeToggle.addEventListener('change', (e) => {
                         this.state.sortMode = e.target.checked;
                         this.updateSortModeUI();
+                        this.renderWebsites();
+                        if (this.state.sortMode) this.showDragHint();
+                        else document.getElementById('dragHintTooltip').classList.remove('show');
                         this.saveSettings();
                     });
                 }
@@ -11255,55 +12324,8 @@
                 if (!grid) return;
                 
                 let html = '';
-                const defaultIconUrl = this.getDefaultIconUrl();
-                
                 folder.items.forEach(item => {
-                    // 使用完整的图标fallback逻辑 + 🚀 缓存支持
-                    let iconHtml = '';
-                    const domain = this.extractDomain(item.url);
-                    
-                    // 优先级1: faviconUrl (网站图标)
-                    if (item.faviconUrl && item.iconType === 'favicon') {
-                        const preferredIcon = this.getPreferredFaviconUrl(domain);
-                        const apiUrl = this.getFaviconUrl(domain);
-                        const onload = this.getIconOnloadHandler(domain);
-                        const onerror = this.getIconOnerrorHandler(domain, apiUrl, defaultIconUrl, preferredIcon.allowApiFallback);
-                        
-                        // 🚀 优先检查缓存
-                        if (this.iconCache.has(this.normalizeIconDomain(domain))) {
-                            const cachedUrl = this.iconCache.get(this.normalizeIconDomain(domain));
-                            if (cachedUrl && cachedUrl !== defaultIconUrl) {
-                                iconHtml = `<img src="${cachedUrl}" alt="${this.escapeHtml(item.name)}" data-domain="${domain}" data-managed-icon="true" data-cached="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${onload}" onerror="${onerror}">`;
-                            } else {
-                                // 缓存了默认图标，直接使用
-                                iconHtml = `<img src="${defaultIconUrl}" alt="${this.escapeHtml(item.name)}" data-domain="${domain}" data-managed-icon="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;">`;
-                            }
-                        } else {
-                            // 未知服务器是否已有静态缓存时，直接走API，让后端统一判断缓存/抓取。
-                            iconHtml = `<img src="${preferredIcon.url}" alt="${this.escapeHtml(item.name)}" data-domain="${domain}" data-managed-icon="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${onload}" onerror="${onerror}">`;
-                        }
-                    } 
-                    // 优先级2: 自定义http图标
-                    else if (item.icon && item.icon.startsWith('http')) {
-                        // 如果已缓存，直接使用
-                        if (this.iconCache.has(this.normalizeIconDomain(domain))) {
-                            iconHtml = `<img src="${this.escapeHtml(item.icon)}" alt="${this.escapeHtml(item.name)}" data-domain="${domain}" data-managed-icon="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${this.getIconOnloadHandler(domain)}" onerror="${this.getIconOnerrorHandler(domain, '', defaultIconUrl, false)}">`;
-                        } else {
-                            iconHtml = `<img src="${this.escapeHtml(item.icon)}" alt="${this.escapeHtml(item.name)}" data-domain="${domain}" data-managed-icon="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${this.getIconOnloadHandler(domain)}" onerror="${this.getIconOnerrorHandler(domain, '', defaultIconUrl, false)}">`;
-                        }                    } 
-                    // 优先级3: emoji或文本图标
-                    else if (item.icon && !item.icon.startsWith('http')) {
-                        iconHtml = `<span style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; padding-top: 1px;">${this.escapeHtml(item.icon)}</span>`;
-                    } 
-                    // 优先级4: fallback图标
-                    else if (item.iconFallback && !item.iconFallback.startsWith('http')) {
-                        iconHtml = `<span style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; padding-top: 1px;">${this.escapeHtml(item.iconFallback)}</span>`;
-                    } 
-                    // 优先级5: 默认图标
-                    else {
-                        iconHtml = `<img src="${defaultIconUrl}" alt="默认图标" data-domain="${domain}" style="width: 100%; height: 100%; object-fit: contain;">`;
-                    }
-                    
+                    const iconHtml = this.renderWebsiteIcon(item);
                     const websiteTooltip = this.buildWebsiteTooltipContent(item);
                     
                     html += `
@@ -11324,7 +12346,7 @@
                             <div class="card-menu-container-compact">
                                 <button class="card-menu-trigger-compact" onclick="event.stopPropagation(); const menu = this.parentElement; menu.classList.toggle('menu-open'); if(!menu.classList.contains('menu-open')){menu.classList.remove('menu-active');}">⋮</button>
                                 <div class="card-menu-actions-compact">
-                                    <button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" data-tooltip="刷新图标" onclick="event.stopPropagation(); app.refreshWebsiteIcon('${this.escapeJsString(item.id)}', '${this.escapeJsString(item.url)}', this);">🔄</button>
+                                    ${wpIntegration.canRefreshIcons() ? `<button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" data-tooltip="刷新图标" onclick="event.stopPropagation(); app.refreshWebsiteIcon('${this.escapeJsString(item.id)}', '${this.escapeJsString(item.url)}', this);">🔄</button>` : ''}
                                     <button class="card-action-btn-compact" data-action="delete" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="删除" onclick="event.stopPropagation(); app.deleteWebsiteFromFolder('${this.escapeJsString(folderId)}', '${this.escapeJsString(item.id)}');">🗑️</button>
                                     <button class="card-action-btn-compact" data-action="edit" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="修改" onclick="event.stopPropagation(); app.editWebsite('${this.escapeJsString(item.id)}');">✏️</button>
                                     <button class="card-action-btn-compact" data-action="copy" data-url="${this.escapeHtml(item.url)}" data-tooltip="复制" onclick="event.stopPropagation(); app.copyWebsiteUrl('${this.escapeJsString(item.url)}');">📋</button>
@@ -11901,11 +12923,14 @@
             
             // 显示拖拽提示（首次）
             showDragHint() {
+                if (!this.state.sortMode || this.detectMobileDevice() || !this.state.bookmarksVisible) return;
                 const hintShown = storage.get(CONFIG.STORAGE_KEYS.DRAG_HINT_SHOWN);
                 if (!hintShown) {
                     const tooltip = document.getElementById('dragHintTooltip');
                     if (tooltip) {
                         setTimeout(() => {
+                            if (!this.state.sortMode || !this.state.bookmarksVisible ||
+                                document.body.dataset.desk === 'home' && this.state.displayStyle === 'lumina') return;
                             tooltip.classList.add('show');
                             setTimeout(() => {
                                 tooltip.classList.remove('show');
@@ -11944,15 +12969,90 @@
             }
 
             // 外观设置只保存在当前浏览器。
+            bindWorkspaceControls() {
+                const byId = id => document.getElementById(id);
+                const clock = () => {
+                    const now = new Date();
+                    byId('deskTime').textContent = now.toLocaleTimeString('zh-CN', {
+                        hour: '2-digit', minute: '2-digit', hour12: false
+                    });
+                    byId('deskDate').textContent = now.toLocaleDateString('zh-CN', {
+                        month: 'long', day: 'numeric', weekday: 'short'
+                    });
+                };
+                clock();
+                this.timers.deskClock = timerManager.setInterval(clock, 10000, 'deskClock');
+                for (const id of ['openWorkspace', 'deskCategories']) {
+                    byId(id).addEventListener('click', () => this.toggleWorkspace(true));
+                }
+                document.querySelector('.workspace-shade').addEventListener('click', () => this.toggleWorkspace(false));
+                byId('deskSearch').addEventListener('click', () => {
+                    this.toggleWorkspace(false);
+                    byId('searchInput').focus();
+                    window.scrollTo(0, 0);
+                });
+                byId('deskExpand').addEventListener('click', event => {
+                    const expanded = document.body.classList.toggle('desk-expanded');
+                    event.currentTarget.setAttribute('aria-expanded', String(expanded));
+                    event.currentTarget.querySelector('span').textContent = expanded ? '收起侧栏' : '展开侧栏';
+                });
+                document.querySelectorAll('[data-card-view]').forEach(button => {
+                    button.addEventListener('click', () => this.switchView(button.dataset.cardView));
+                });
+                document.querySelectorAll('.workspace-add').forEach(button => {
+                    button.addEventListener('click', () => this.openModal('addWebsiteModal'));
+                });
+                document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape') this.toggleWorkspace(false);
+                });
+                document.addEventListener('click', event => {
+                    const navigation = event.target.closest('[data-desk-go]');
+                    if (navigation) {
+                        this.toggleWorkspace(false);
+                        this.state.deskPage = navigation.dataset.deskGo;
+                        this.clearLocalSearch();
+                        window.scrollTo(0, 0);
+                    }
+                    const pin = event.target.closest('[data-desk-pin]');
+                    if (pin) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        this.toggleDeskPin(pin.dataset.deskPin);
+                    }
+                    const folder = event.target.closest('[data-desk-folder]');
+                    if (folder) {
+                        this.setCurrentCategorySilently(folder.dataset.categoryId);
+                        this.openFolder(folder.dataset.deskFolder);
+                    }
+                }, true);
+            }
+
+            toggleWorkspace(open) {
+                document.body.classList.toggle('workspace-open', open);
+                for (const id of ['openWorkspace', 'deskCategories']) {
+                    document.getElementById(id).setAttribute('aria-expanded', String(open));
+                }
+                if (!open) {
+                    document.querySelectorAll('.top-navbar .menu-open').forEach(menu => menu.classList.remove('menu-open'));
+                }
+            }
+
             setDisplayStyle(style, persist = true) {
                 this.state.displayStyle = ['minimal', 'lumina'].includes(style) ? style : 'webstack';
                 document.body.dataset.style = this.state.displayStyle;
+                this.state.deskPage = 'home';
+                this.toggleWorkspace(false);
+                document.body.classList.remove('desk-expanded');
+                document.getElementById('deskExpand').setAttribute('aria-expanded', 'false');
+                document.querySelector('#deskExpand span').textContent = '展开侧栏';
+                this.updateSidebarLayoutUI();
                 document.getElementById('displayStyle').value = this.state.displayStyle;
                 document.getElementById('browseModeRow').hidden = this.state.displayStyle !== 'minimal';
                 document.getElementById('browseMode').value = this.state.browseMode;
                 if (persist) {
                     storage.set('displayStyle', this.state.displayStyle);
                     this.renderWebsites();
+                    window.scrollTo(0, 0);
                 }
             }
 
@@ -12142,9 +13242,12 @@
             updateSidebarLayoutUI() {
                 const settingsSidebarCompactToggle = document.getElementById('settingsSidebarCompactToggle');
                 const settingsSidebarAutoHideToggle = document.getElementById('settingsSidebarAutoHideToggle');
-                document.body.classList.toggle('sidebar-compact', !!this.state.sidebarCompact);
-                document.body.classList.toggle('sidebar-autohide', !!this.state.sidebarAutoHide);
-                if (!this.state.sidebarAutoHide) {
+                const desk = this.state.displayStyle === 'lumina';
+                document.body.classList.toggle('sidebar-compact', !desk && !!this.state.sidebarCompact);
+                settingsSidebarCompactToggle.closest('.settings-menu-item').hidden = desk;
+                settingsSidebarAutoHideToggle.closest('.settings-menu-item').hidden = desk;
+                document.body.classList.toggle('sidebar-autohide', !desk && !!this.state.sidebarAutoHide);
+                if (desk || !this.state.sidebarAutoHide) {
                     document.body.classList.remove('sidebar-open');
                 }
                 if (settingsSidebarCompactToggle) {
@@ -12250,7 +13353,7 @@
 
                 document.body.classList.remove('dark-mode', 'sidebar-open');
                 localStorage.setItem('darkMode', 'false');
-                this.state.browseMode = 'all';
+                this.state.browseMode = 'single';
                 this.state.collapsedCategories.clear();
                 storage.remove('browseMode');
                 storage.remove('collapsedCategories');
@@ -12266,23 +13369,216 @@
                 this.showSaveNotification('已恢复默认显示设置');
             }
 
-            // 搜索引擎切换（新方法，支持3个引擎）
+            validEngineTemplate(template) {
+                if (typeof template !== 'string' || !template.includes('{query}') ||
+                    !/^https:\/\//i.test(template) || /\s/.test(template)) return false;
+                try {
+                    const url = new URL(template.replaceAll('{query}', 'test'));
+                    return !url.username && !url.password && !template.split(/[/?#]/)[2].includes('{query}');
+                } catch {
+                    return false;
+                }
+            }
+
+            setupEngineManager() {
+                const menu = document.getElementById('engineDropdown');
+                const logo = document.getElementById('searchLogo');
+                const dialog = document.getElementById('engineManager');
+                const list = document.getElementById('engineList');
+                const rows = document.getElementById('engineRows');
+                const editor = document.getElementById('engineEditor');
+                const message = document.getElementById('engineMessage');
+                const fields = editor.elements;
+                const groups = [...menu.querySelectorAll('.engine-category')];
+                const builtins = [...menu.querySelectorAll('.engine-option')].map(option => ({
+                    id: option.dataset.engine,
+                    name: option.querySelector('.engine-option-content span:last-child').textContent,
+                    option
+                }));
+                groups.forEach((group, index) => {
+                    fields.group.add(new Option(group.querySelector('.engine-category-title').textContent, index));
+                });
+
+                const saved = storage.get('enginePreferences') || {};
+                const custom = Array.isArray(saved.custom) ? saved.custom.filter(item =>
+                    item && typeof item.id === 'string' && item.id.startsWith('custom-') &&
+                    typeof item.name === 'string' && item.name.trim() && groups[item.group] &&
+                    Number.isInteger(item.group) && this.validEngineTemplate(item.template)) : [];
+                const hidden = Array.isArray(saved.hidden) ? saved.hidden.filter(id =>
+                    builtins.some(item => item.id === id)) : [];
+                if (!custom.length && builtins.every(item => hidden.includes(item.id))) hidden.length = 0;
+                const selected = custom.some(item => item.id === saved.selected) ? saved.selected : null;
+                this.enginePrefs = { custom, hidden, selected };
+
+                const refreshMenu = () => {
+                    const prefs = this.enginePrefs;
+                    builtins.forEach(item => { item.option.hidden = prefs.hidden.includes(item.id); });
+                    menu.querySelectorAll('.engine-custom').forEach(item => item.remove());
+                    prefs.custom.forEach(item => {
+                        const option = document.createElement('div');
+                        option.className = 'engine-option engine-custom';
+                        option.dataset.engine = item.id;
+                        option.title = item.name;
+                        option.innerHTML = '<div class="engine-option-content"><div class="engine-badge"></div><span></span></div>';
+                        option.querySelector('.engine-badge').textContent = Array.from(item.name)[0];
+                        option.querySelector('span').textContent = item.name;
+                        groups[item.group].querySelector('.engine-grid').append(option);
+                    });
+                    groups.forEach(group => { group.hidden = !group.querySelector('.engine-option:not([hidden])'); });
+                    this.updateEngineUI();
+                };
+                refreshMenu();
+
+                const showList = () => {
+                    editor.hidden = true;
+                    list.hidden = false;
+                    message.textContent = '';
+                    const scroll = rows.scrollTop;
+                    rows.replaceChildren();
+                    const prefs = this.enginePrefs;
+                    for (const item of [...prefs.custom, ...builtins]) {
+                        const row = document.createElement('div');
+                        row.className = 'engine-row';
+                        row.dataset.id = item.id;
+                        const name = document.createElement('span');
+                        name.textContent = item.name;
+                        row.append(name);
+                        const actions = item.option
+                            ? (item.option.hidden ? [['restore', '恢复']] : [['remove', '移除']])
+                            : [['edit', '编辑'], ['remove', '删除']];
+                        for (const [action, label] of actions) {
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.dataset.action = action;
+                            button.textContent = label;
+                            row.append(button);
+                        }
+                        rows.append(row);
+                    }
+                    rows.scrollTop = scroll;
+                };
+
+                const apply = (prefs, next = this.state.currentEngine) => {
+                    prefs.selected = prefs.custom.some(item => item.id === next) ? next : null;
+                    if (!storage.set('enginePreferences', prefs)) {
+                        message.textContent = '保存失败，请检查浏览器存储空间。';
+                        return;
+                    }
+                    this.enginePrefs = prefs;
+                    const changed = this.state.currentEngine !== next;
+                    this.state.currentEngine = next;
+                    refreshMenu();
+                    if (changed && !prefs.selected) this.saveSettings();
+                    showList();
+                };
+
+                dialog.addEventListener('click', event => {
+                    const button = event.target.closest('[data-action]');
+                    if (!button) return;
+                    const action = button.dataset.action;
+                    if (action === 'close') return dialog.close();
+                    if (action === 'cancel') return showList();
+                    const id = button.closest('.engine-row')?.dataset.id;
+                    const prefs = this.enginePrefs;
+                    const item = prefs.custom.find(entry => entry.id === id);
+                    if (action === 'add' || action === 'edit') {
+                        editor.reset();
+                        editor.dataset.id = id || '';
+                        fields.engineName.value = item?.name || '';
+                        fields.template.value = item?.template || '';
+                        fields.group.value = item?.group ?? 0;
+                        list.hidden = true;
+                        editor.hidden = false;
+                        message.textContent = '';
+                        fields.engineName.focus();
+                        return;
+                    }
+                    if (action === 'restore') {
+                        apply({ ...prefs, hidden: prefs.hidden.filter(key => key !== id) });
+                        return;
+                    }
+                    const visible = [...menu.querySelectorAll('.engine-option:not([hidden])')].map(node => node.dataset.engine);
+                    if (visible.length === 1) {
+                        message.textContent = '请至少保留一个搜索引擎。';
+                        return;
+                    }
+                    if (item && !confirm('删除「' + item.name + '」？')) return;
+                    const next = id === this.state.currentEngine
+                        ? visible[(visible.indexOf(id) + 1) % visible.length] : this.state.currentEngine;
+                    apply(item ? { ...prefs, custom: prefs.custom.filter(entry => entry.id !== id) }
+                        : { ...prefs, hidden: [...prefs.hidden, id] }, next);
+                });
+
+                editor.addEventListener('submit', event => {
+                    event.preventDefault();
+                    const name = fields.engineName.value.trim();
+                    const template = fields.template.value.trim();
+                    const id = editor.dataset.id;
+                    const prefs = this.enginePrefs;
+                    if (!name || [...builtins, ...prefs.custom].some(item =>
+                        item.id !== id && item.name.toLowerCase() === name.toLowerCase())) {
+                        message.textContent = '请填写一个未使用的名称。';
+                        return;
+                    }
+                    if (!this.validEngineTemplate(template)) {
+                        message.textContent = '请输入包含 {query} 的 HTTPS 搜索网址。';
+                        return;
+                    }
+                    const item = { id: id || 'custom-' + Date.now(), name, template, group: Number(fields.group.value) };
+                    const custom = id ? prefs.custom.map(entry => entry.id === id ? item : entry) : [...prefs.custom, item];
+                    apply({ ...prefs, custom });
+                });
+
+                const setOpen = open => {
+                    menu.classList.toggle('show', open);
+                    logo.setAttribute('aria-expanded', String(open));
+                };
+                logo.addEventListener('click', () => setOpen(!menu.classList.contains('show')));
+                logo.parentElement.addEventListener('mouseleave', () => {
+                    if (window.matchMedia('(hover: hover)').matches) setOpen(false);
+                });
+                logo.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setOpen(true);
+                        document.getElementById('manageEngines').focus();
+                    }
+                });
+                document.addEventListener('pointerdown', event => {
+                    if (!logo.parentElement.contains(event.target)) setOpen(false);
+                });
+                document.addEventListener('keydown', event => {
+                    if (event.key === 'Escape') setOpen(false);
+                });
+                menu.addEventListener('click', event => {
+                    event.stopPropagation();
+                    const option = event.target.closest('.engine-option');
+                    if (option) {
+                        this.switchToEngine(option.dataset.engine);
+                        setOpen(false);
+                    } else if (event.target.closest('#manageEngines')) {
+                        setOpen(false);
+                        showList();
+                        dialog.showModal();
+                    }
+                });
+            }
+
             switchToEngine(engine) {
                 const logo = document.getElementById('searchLogo');
                 logo.classList.add('logo-switch');
                 setTimeout(() => logo.classList.remove('logo-switch'), 600);
-
+                const prefs = this.enginePrefs;
+                prefs.selected = prefs.custom.some(item => item.id === engine) ? engine : null;
+                storage.set('enginePreferences', prefs);
                 this.state.currentEngine = engine;
                 this.updateEngineUI();
-                this.saveSettings();
+                if (!prefs.selected) this.saveSettings();
             }
 
-            // 旧的搜索引擎切换方法（保留兼容性）
             switchEngine() {
-                const engines = ['google', 'baidu', 'bing'];
-                const currentIndex = engines.indexOf(this.state.currentEngine);
-                const nextIndex = (currentIndex + 1) % engines.length;
-                this.switchToEngine(engines[nextIndex]);
+                const engines = [...document.querySelectorAll('.engine-option:not([hidden])')].map(item => item.dataset.engine);
+                this.switchToEngine(engines[(engines.indexOf(this.state.currentEngine) + 1) % engines.length]);
             }
 
             updateEngineUI() {
@@ -12312,15 +13608,26 @@
                     cnki: { name: '知网', logo: '<div class="cnki-logo-small">知</div>', placeholder: '在知网搜索' }
                 };
                 
-                // 更新下拉菜单选中状态
+                const options = [...document.querySelectorAll('.engine-option:not([hidden])')];
+                if (!options.length) return;
+                const prefs = this.enginePrefs;
+                if (prefs.selected) this.state.currentEngine = prefs.selected;
+                if (!options.some(option => option.dataset.engine === this.state.currentEngine)) {
+                    this.state.currentEngine = options[0].dataset.engine;
+                }
+                const current = this.state.currentEngine;
                 document.querySelectorAll('.engine-option').forEach(option => {
-                    option.classList.toggle('active', option.dataset.engine === this.state.currentEngine);
+                    option.classList.toggle('active', option.dataset.engine === current);
                 });
-                
-                // 获取当前引擎配置
-                const config = engineConfig[this.state.currentEngine] || engineConfig.google;
-                
-                // 更新UI
+                const custom = prefs.custom.find(item => item.id === current);
+                if (custom) {
+                    logo.innerHTML = '<div class="engine-badge"></div>';
+                    logo.firstElementChild.textContent = Array.from(custom.name)[0];
+                    if (indicator) indicator.textContent = custom.name;
+                    input.placeholder = '输入关键字，在' + custom.name + '上搜索';
+                    return;
+                }
+                const config = engineConfig[current];
                 logo.innerHTML = config.logo;
                 if (indicator) indicator.textContent = config.name;
                 input.placeholder = '输入关键字，' + config.placeholder;
@@ -12361,13 +13668,15 @@
                 };
 
                 // 获取搜索URL
-                const searchUrl = searchUrls[this.state.currentEngine] || searchUrls.google;
+                const custom = this.enginePrefs.custom.find(item => item.id === this.state.currentEngine);
+                const searchUrl = custom ? custom.template.replaceAll('{query}', encodeURIComponent(query))
+                    : searchUrls[this.state.currentEngine] || searchUrls.google;
 
                 // 添加到搜索历史
                 this.addToSearchHistory(query);
 
                 // 在新标签页中打开搜索结果
-                window.open(searchUrl, '_blank');
+                window.open(searchUrl, '_blank', 'noopener');
             }
 
             // 搜索历史管理
@@ -12456,7 +13765,7 @@
                         theme: localStorage.getItem('pageTheme'),
                         currentView: this.state.currentView,
                         currentCategory: this.state.currentCategory,
-                        currentEngine: this.state.currentEngine,
+                        currentEngine: this.enginePrefs.selected ? undefined : this.state.currentEngine,
                         showCounts: this.state.showCounts,
                         showVisitStats: this.state.showVisitStats,
                         lockCategories: this.state.lockCategories,
@@ -12754,6 +14063,9 @@
                 if (compactView) compactView.classList.toggle('active', this.state.currentView === 'compact');
                 
                 // 更新设置菜单的视图切换开关
+                document.querySelectorAll('[data-card-view]').forEach(button => {
+                    button.setAttribute('aria-pressed', String(button.dataset.cardView === this.state.currentView));
+                });
                 const settingsViewToggle = document.getElementById('settingsViewToggle');
                 if (settingsViewToggle) {
                     settingsViewToggle.checked = this.state.currentView === 'compact';
@@ -12763,6 +14075,12 @@
             // 分类切换
             switchCategory(category) {
                 this.state.currentCategory = category;
+                if (this.state.displayStyle !== 'webstack') {
+                    this.toggleWorkspace(false);
+                    if (this.state.displayStyle === 'lumina') this.state.deskPage = 'category';
+                    this.state.localSearchQuery = '';
+                    document.getElementById('searchInput').value = '';
+                }
                 if (this.state.displayStyle === 'minimal' && this.state.collapsedCategories.delete(category)) {
                     storage.set('collapsedCategories', [...this.state.collapsedCategories]);
                 }
@@ -12772,11 +14090,17 @@
                 // 分类跳转只记录本机位置，避免触发整份设置的云端写入。
                 this.saveCurrentCategory();
 
+                // 浮光书桌每次只展示一个分类，切换时保留顶部搜索栏。
+                if (this.state.displayStyle === 'lumina' && !this.state.sortMode && !this.state.batchMode) {
+                    window.scrollTo(0, 0);
+                    return;
+                }
+
                 const section = document.getElementById(`category-section-${category}`);
                 if (section) {
                     const topbar = document.getElementById('topNavbar');
                     const isMobile = window.innerWidth <= 900;
-                    const offset = isMobile && topbar ? topbar.getBoundingClientRect().height + 14 :
+                    const offset = isMobile && topbar && this.state.displayStyle === 'webstack' ? topbar.getBoundingClientRect().height + 14 :
                         this.state.displayStyle === 'minimal' ? document.querySelector('.search-container').offsetHeight + 12 : 18;
                     const targetTop = window.scrollY + section.getBoundingClientRect().top - offset;
                     window.scrollTo({
@@ -12791,13 +14115,36 @@
                 }
             }
 
+            deskCategoryIcon(id, name) {
+                const matches = [
+                    [/人工智能|智能|AI|模型/i, 'cpu'],
+                    [/资讯|新闻|媒体|阅读|news/i, 'newspaper'],
+                    [/淘宝|京东|购买|电商/, 'shopping-cart'],
+                    [/购物|商城|shopping/i, 'shopping-bag'],
+                    [/影音|娱乐|音乐|视频|电影|游戏|media/i, 'clapperboard'],
+                    [/常用|收藏|推荐|common/i, 'star'],
+                    [/政务|政府|公共服务|gov/i, 'landmark'],
+                    [/编程|开发|代码|技术|程序|IT|code/i, 'code-xml'],
+                    [/学习|教育|课程|知识|书籍|study/i, 'book-open'],
+                    [/设计|绘画|创意|图片|素材|design/i, 'palette'],
+                    [/云端|云盘|云服务|服务器|cloud/i, 'cloud'],
+                    [/工具|实用|tools/i, 'wrench']
+                ];
+                return matches.find(([pattern]) => pattern.test(name))?.[1]
+                    || matches.find(([pattern]) => pattern.test(id))?.[1] || 'folder';
+            }
+
             updateCategoryUI() {
                 // 更新所有分类标签（包括顶部导航栏的）
                 document.querySelectorAll('.category-tab').forEach(tab => {
                     const label = tab.querySelector('span:first-child')?.textContent?.trim() || '';
                     tab.dataset.short = label.slice(0, 1) || '•';
                     tab.title = label;
-                    tab.classList.toggle('active', tab.dataset.category === this.state.currentCategory);
+                    if (this.state.displayStyle === 'lumina') {
+                        tab.dataset.deskIcon = this.deskCategoryIcon(tab.dataset.category, label);
+                    }
+                    const active = this.state.displayStyle !== 'lumina' || this.state.deskPage === 'category';
+                    tab.classList.toggle('active', active && tab.dataset.category === this.state.currentCategory);
                 });
             }
 
@@ -12936,17 +14283,32 @@
                 const { websites, batchMode } = this.state;
                 const localSearchQuery = this.state.localSearchQuery || '';
                 const minimal = this.state.displayStyle === 'minimal';
-                const single = minimal && this.state.browseMode === 'single' && !localSearchQuery && !batchMode && !this.state.sortMode;
+                const desk = this.state.displayStyle === 'lumina';
+                const browsing = !localSearchQuery && !batchMode && !this.state.sortMode;
+                const home = browsing && desk && this.state.deskPage === 'home';
+                const single = browsing && (minimal && this.state.browseMode === 'single' ||
+                    desk && this.state.deskPage === 'category');
+                document.body.dataset.desk = desk && browsing ? this.state.deskPage : 'results';
+                document.querySelectorAll('[data-desk-go]').forEach(button => {
+                    if (desk && browsing && button.dataset.deskGo === this.state.deskPage) {
+                        button.setAttribute('aria-current', 'page');
+                    } else {
+                        button.removeAttribute('aria-current');
+                    }
+                });
+                this.updateCategoryUI();
                 const orderedIds = this.getOrderedCategoryIds();
-                const categoryIds = single && orderedIds.includes(this.state.currentCategory)
+                const categoryIds = home ? [] : single && orderedIds.includes(this.state.currentCategory)
                     ? [this.state.currentCategory] : orderedIds;
                 const searchMatches = localSearchQuery ? this.getLocalSearchMatches(localSearchQuery) : null;
                 const allWebsites = categoryIds.flatMap(categoryId => searchMatches ? (searchMatches.results[categoryId] || []) : (websites[categoryId] || []));
                 this.logCacheStats(allWebsites);
 
                 let html = '<div class="webstack-page">';
-                if (this.state.displayStyle === 'lumina' && !localSearchQuery && !batchMode && !this.state.sortMode) {
+                if (home) {
                     html += this.renderDeskPanel();
+                } else if (desk && browsing && !single) {
+                    html += '<button type="button" class="desk-all desk-return" data-desk-go="home">← 书桌首页</button>';
                 }
                 if (localSearchQuery) {
                     const searchSelectableWebsites = this.getSearchSelectableWebsites(searchMatches);
@@ -13030,6 +14392,7 @@
 
                 document.getElementById('websitesContainer').innerHTML = html;
                 
+                document.querySelector('.desk-frequent .workspace-add')?.addEventListener('click', () => this.openModal('addWebsiteModal'));
                 document.querySelectorAll('.desk-links a').forEach(link => {
                     link.addEventListener('click', () => this.trackVisit(link.dataset.visitId));
                 });
@@ -13060,39 +14423,86 @@
                 logger.debug(`🚀 图标缓存: ${this.iconCache.size}个域名已缓存`);
             }
 
+            renderDeskPin(id) {
+                const pinned = this.state.pinnedSites.includes(id);
+                const label = pinned ? '取消固定' : '固定到常用网站';
+                return `<button class="desk-pin" type="button" data-desk-pin="${this.escapeHtml(id)}"
+                    title="${label}" aria-label="${label}" aria-pressed="${pinned}">${pinned ? '★' : '☆'}</button>`;
+            }
+
+            toggleDeskPin(id) {
+                const ids = new Set(Object.values(this.state.websites).flatMap(entries =>
+                    entries.flatMap(entry => entry.type === 'folder' ? entry.items || [] : [entry])
+                ).map(site => site.id));
+                const pins = this.state.pinnedSites.filter(item => ids.has(item));
+                if (pins.includes(id)) {
+                    this.state.pinnedSites = pins.filter(item => item !== id);
+                } else {
+                    if (pins.length >= 6) {
+                        this.showSaveNotification('最多固定六个网站，请先取消一个', 'info');
+                        return;
+                    }
+                    this.state.pinnedSites = [...pins, id];
+                }
+                storage.set('pinnedSites', this.state.pinnedSites);
+                this.renderWebsites();
+            }
+
             renderDeskPanel() {
                 const sites = new Map();
-                for (const entries of Object.values(this.state.websites)) {
-                    for (const entry of entries) {
+                const folders = [];
+                for (const categoryId of this.getOrderedCategoryIds()) {
+                    for (const entry of this.state.websites[categoryId] || []) {
+                        if (entry.type === 'folder') folders.push({ ...entry, categoryId });
                         const items = entry.type === 'folder' ? entry.items || [] : [entry];
                         for (const site of items) {
                             if (site.id && /^https?:\/\//i.test(site.url)) sites.set(site.id, site);
                         }
                     }
                 }
-                const list = Array.from(sites.values());
+                const list = [...sites.values()];
+                const pinned = this.state.pinnedSites.map(id => sites.get(id)).filter(Boolean);
+                const frequent = list.filter(site => !this.state.pinnedSites.includes(site.id))
+                    .sort((a, b) => this.getVisitCount(b.id) - this.getVisitCount(a.id));
                 const recentTime = site => Number(this.visitStats[site.id + '_lastVisit']) || 0;
-                const frequent = [...list].sort((a, b) => this.getVisitCount(b.id) - this.getVisitCount(a.id)).slice(0, 6);
                 const recent = list.filter(site => recentTime(site) > 0)
-                    .sort((a, b) => recentTime(b) - recentTime(a)).slice(0, 6);
-                const groups = [['常用网站', frequent], ['最近访问', recent]];
-                const markup = groups.filter(([, items]) => items.length).map(([title, items]) => `
-                    <section class="desk-group">
-                        <h2>${title}</h2>
-                        <div class="desk-links">
-                            ${items.map(site => `
-                                <a href="${this.escapeHtml(site.url)}" target="_blank" rel="noopener noreferrer"
-                                   data-visit-id="${this.escapeHtml(site.id)}" title="${this.escapeHtml(site.name)}">
-                                    <span class="desk-icon">
-                                        <span>${this.escapeHtml((site.name || '?').slice(0, 1))}</span>
-                                        <img loading="lazy" alt="" src="${this.escapeHtml(this.getFaviconUrl(this.extractDomain(site.url)))}"
-                                             onerror="this.hidden=true" onload="this.previousElementSibling.hidden=true">
-                                    </span>
-                                    <span>${this.escapeHtml(site.name)}</span>
-                                </a>`).join('')}
-                        </div>
-                    </section>`).join('');
-                return markup ? `<div class="desk-panel">${markup}</div>` : '';
+                    .sort((a, b) => recentTime(b) - recentTime(a)).slice(0, 4);
+                const folderVisits = folder => (folder.items || []).reduce((sum, site) => sum + this.getVisitCount(site.id), 0);
+                folders.sort((a, b) => folderVisits(b) - folderVisits(a));
+                const links = (items, allowPin) => items.map(site => `
+                    <div class="desk-shortcut">
+                        <a href="${this.escapeHtml(site.url)}" target="_blank" rel="noopener noreferrer"
+                           data-visit-id="${this.escapeHtml(site.id)}" title="${this.escapeHtml(site.name)}">
+                            <span class="desk-icon">
+                                ${this.renderWebsiteIcon(site)}
+                            </span>
+                            <span>${this.escapeHtml(site.name)}</span>
+                        </a>
+                        ${allowPin ? this.renderDeskPin(site.id) : ''}
+                    </div>`).join('');
+                const folderLinks = folders.slice(0, 4).map(folder => `
+                    <button type="button" class="desk-folder" data-category-id="${this.escapeHtml(folder.categoryId)}"
+                            data-desk-folder="${this.escapeHtml(folder.id)}">
+                        <svg viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h6l3 3h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z"/></svg>
+                        <strong>${this.escapeHtml(folder.name)}</strong>
+                        <small>${(folder.items || []).length} 个网站</small>
+                    </button>`).join('');
+                const shortcuts = [...pinned, ...frequent].slice(0, 6);
+                return `<div class="desk-panel">
+                    <section class="desk-group desk-frequent">
+                        <h2>常用网站 <button type="button" class="desk-all" data-desk-go="all">全部书签 →</button></h2>
+                        <div class="desk-links">${links(shortcuts, true)}</div>
+                        ${shortcuts.length ? '' : '<button type="button" class="workspace-add">＋ 添加网站</button>'}
+                    </section>
+                    <section class="desk-group desk-recent">
+                        <h2>最近访问</h2>
+                        <div class="desk-links">${links(recent, false) || '<span class="desk-empty">暂无访问记录</span>'}</div>
+                    </section>
+                    <section class="desk-group desk-folders">
+                        <h2>常用文件夹</h2>
+                        <div class="desk-links">${folderLinks || '<span class="desk-empty">暂无文件夹</span>'}</div>
+                    </section>
+                </div>`;
             }
 
             getOrderedCategoryIds() {
@@ -13195,30 +14605,11 @@
                 const localSearchQuery = this.state.localSearchQuery || '';
 
                 if (website.type === 'folder') {
-                    const defaultIconUrl = this.getDefaultIconUrl();
                     const folderIconClass = isGrid ? 'folder-icon-stack' : 'folder-icon-stack-compact';
                     const folderIconItemClass = isGrid ? 'folder-icon-item' : 'folder-icon-item-compact';
                     const folderCountClass = isGrid ? 'folder-count' : 'folder-count-compact';
-                    const itemIcons = (website.items || []).slice(0, 3).map(item => {
-                        if (item.faviconUrl && item.iconType === 'favicon') {
-                            const domain = this.extractDomain(item.url);
-                            const preferredIcon = this.getPreferredFaviconUrl(domain);
-                            const apiUrl = this.getFaviconUrl(domain);
-                            const onload = this.getIconOnloadHandler(domain);
-                            const onerror = this.getIconOnerrorHandler(domain, apiUrl, defaultIconUrl, preferredIcon.allowApiFallback);
-                            if (this.iconCache.has(this.normalizeIconDomain(domain))) {
-                                const cachedUrl = this.iconCache.get(this.normalizeIconDomain(domain));
-                                return `<img src="${cachedUrl || defaultIconUrl}" data-domain="${domain}" data-managed-icon="true" alt="" data-cached="true" loading="lazy" onload="${onload}" onerror="${onerror}" style="width:100%;height:100%;object-fit:cover;">`;
-                            }
-                            return `<img src="${preferredIcon.url}" data-domain="${domain}" data-managed-icon="true" alt="" loading="lazy" onload="${onload}" onerror="${onerror}" style="width:100%;height:100%;object-fit:cover;">`;
-                        }
-                        if (item.icon && item.icon.startsWith('http')) {
-                            return `<img src="${this.escapeHtml(item.icon)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;">`;
-                        }
-                        if (item.icon && !item.icon.startsWith('http')) return this.escapeHtml(item.icon);
-                        if (item.iconFallback && !item.iconFallback.startsWith('http')) return this.escapeHtml(item.iconFallback);
-                        return `<img src="${defaultIconUrl}" alt="" style="width:100%;height:100%;object-fit:cover;">`;
-                    });
+                    const itemIcons = (website.items || []).slice(0, 3)
+                        .map(item => this.renderWebsiteIcon(item, true));
                     while (itemIcons.length < 3) itemIcons.push('📄');
                     const folderIconHtml = `
                         <div class="${folderIconClass}">
@@ -13241,10 +14632,12 @@
                 }
 
                 const websiteTooltip = this.buildWebsiteTooltipContent(website);
-                const iconHtml = this.renderWebsiteIcon(website, iconClass);
+                const iconHtml = this.renderWebsiteIcon(website);
                 const isSelected = selectedWebsites.has(selectionKey);
                 const selectedClass = isSelected ? 'selected' : '';
                 const checkboxHtml = batchMode ? `<div class="batch-checkbox ${isSelected ? 'checked' : ''}"></div>` : '';
+                const pin = this.state.displayStyle === 'lumina' && !batchMode && !this.state.sortMode
+                    ? this.renderDeskPin(website.id) : '';
                 const visitCount = this.getVisitCount(website.id);
                 const visitBadge = visitCount > 0 && !batchMode ? `<div class="visit-badge">访问${visitCount}次</div>` : '';
                 const actionPrefix = `app.setCurrentCategorySilently('${this.escapeJsString(categoryId)}');`;
@@ -13260,11 +14653,12 @@
                        draggable="${draggableAttr}"
                        ${batchMode ? `onclick="${actionPrefix} app.toggleWebsiteSelection('${this.escapeJsString(selectionKey)}'); return false;"` : `onclick="${actionPrefix} app.trackVisit('${this.escapeJsString(website.id)}')"`}>
                         ${checkboxHtml}
+                        ${pin}
                         ${visitBadge}
                         <div class="${menuContainerClass}">
                             <button class="${menuTriggerClass}">⋮</button>
                             <div class="${menuActionsClass}">
-                                <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="refresh-icon" data-website-id="${this.escapeHtml(website.id)}" data-url="${this.escapeHtml(website.url)}" data-tooltip="刷新图标">🔄</button>
+                                ${wpIntegration.canRefreshIcons() ? `<button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="refresh-icon" data-website-id="${this.escapeHtml(website.id)}" data-url="${this.escapeHtml(website.url)}" data-tooltip="刷新图标">🔄</button>` : ''}
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="delete" data-website-id="${this.escapeHtml(website.id)}" data-tooltip="删除">🗑️</button>
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="edit" data-website-id="${this.escapeHtml(website.id)}" data-tooltip="修改">✏️</button>
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="copy" data-url="${this.escapeHtml(website.url)}" data-tooltip="复制">📋</button>
@@ -13397,14 +14791,6 @@
                 }
             }
 
-            getIconOnloadHandler(domain) {
-                return `app.handleIconLoadSuccess(this, '${this.escapeJsString(domain)}')`;
-            }
-
-            getIconOnerrorHandler(domain, apiUrl = '', defaultIconUrl = '', allowApiFallback = false) {
-                return `app.handleIconLoadError(this, '${this.escapeJsString(domain)}', '${this.escapeJsString(apiUrl)}', '${this.escapeJsString(defaultIconUrl)}', ${allowApiFallback ? 'true' : 'false'})`;
-            }
-
             normalizeIconDomain(domain) {
                 let normalized = String(domain || '')
                     .trim()
@@ -13435,6 +14821,7 @@
             }
 
             getUploadsBaseUrl() {
+                if (window.wpConfig?.faviconBaseUrl) return window.wpConfig.faviconBaseUrl;
                 if (window.wpConfig && window.wpConfig.restUrl) {
                     return window.wpConfig.restUrl.replace('/wp-json/', '/wp-content/uploads/coolai_favicons/');
                 }
@@ -13481,39 +14868,14 @@
                 if (apiUrl && !urls.includes(apiUrl)) urls.push(apiUrl);
                 return urls;
             }
-            isServerStaticIconUrl(url) {
-                return !!url && url.includes('/wp-content/uploads/coolai_favicons/');
-            }
 
             getPreferredFaviconUrl(domain) {
                 const normalized = this.normalizeIconDomain(domain);
-                const candidates = this.getFaviconUrlCandidates(normalized);
-                const staticUrl = candidates[0] || '';
-                const cachedUrl = this.iconCache.get(normalized);
-                if (cachedUrl && cachedUrl !== this.getDefaultIconUrl()) {
-                    if (staticUrl && !this.isServerStaticIconUrl(cachedUrl) && !cachedUrl.includes('t=')) {
-                        return {
-                            url: staticUrl,
-                            allowApiFallback: true
-                        };
-                    }
-                    return {
-                        url: cachedUrl,
-                        allowApiFallback: this.isServerStaticIconUrl(cachedUrl)
-                    };
+                const cached = this.iconCache.get(normalized);
+                if (cached && cached !== this.getDefaultIconUrl()) {
+                    return { url: cached, cached: true };
                 }
-
-                if (staticUrl) {
-                    return {
-                        url: staticUrl,
-                        allowApiFallback: true
-                    };
-                }
-
-                return {
-                    url: this.getFaviconUrl(normalized),
-                    allowApiFallback: false
-                };
+                return { url: this.getFaviconUrlCandidates(normalized)[0], cached: false };
             }
 
             handleIconLoadSuccess(img, domain) {
@@ -13525,31 +14887,39 @@
                 this.debounceSaveIconCache?.();
             }
 
-            handleIconLoadError(img, domain, apiUrl = '', defaultIconUrl = '', allowApiFallback = false) {
+            handleIconLoadError(img, domain) {
                 if (!img) return;
-                const normalized = this.normalizeIconDomain(domain);
-                const currentSrc = (img.currentSrc || img.src || '').split('?')[0];
-                const fallbackUrl = defaultIconUrl || this.getDefaultIconUrl();
-                const candidates = this.getFaviconUrlCandidates(normalized);
-                const currentIndex = candidates.findIndex(url => url === currentSrc || currentSrc.endsWith(url.split('/').pop()));
-                const nextCandidate = currentIndex >= 0 ? candidates[currentIndex + 1] : candidates.find(url => url !== currentSrc);
-
-                if (nextCandidate && img.src !== nextCandidate && nextCandidate !== fallbackUrl) {
-                    img.src = nextCandidate;
+                const fallbackUrl = this.getDefaultIconUrl();
+                if (img.src === fallbackUrl) {
+                    img.onerror = null;
+                    const fallback = document.createElement('span');
+                    fallback.className = 'icon-letter';
+                    fallback.textContent = Array.from(img.alt.trim() || domain || '?')[0].toUpperCase();
+                    img.replaceWith(fallback);
                     return;
                 }
 
-                if (allowApiFallback && apiUrl && currentSrc !== apiUrl) {
-                    img.src = apiUrl;
-                    return;
+                if (img.dataset.favicon === 'true') {
+                    // 缓存失效后按原顺序尝试其他来源，每个地址只尝试一次。
+                    const candidates = this.getFaviconUrlCandidates(domain);
+                    if (img.dataset.cached === 'true') {
+                        img.dataset.failedCache = img.src.split('?')[0];
+                        delete img.dataset.cached;
+                    }
+                    // 记录本张图片的进度，避免浏览器规范化地址后重复请求。
+                    let index = Number(img.dataset.candidateIndex ?? -1) + 1;
+                    while (index < candidates.length && candidates[index].split('?')[0] === img.dataset.failedCache) {
+                        index++;
+                    }
+                    const next = candidates[index];
+                    if (next && next !== fallbackUrl) {
+                        img.dataset.candidateIndex = String(index);
+                        img.src = next;
+                        return;
+                    }
+                    this.markIconFailure(domain);
                 }
-
-                this.markIconFailure(normalized);
-                if (img.src !== fallbackUrl) {
-                    img.src = fallbackUrl;
-                    return;
-                }
-                img.onerror = null;
+                img.src = fallbackUrl;
             }
 
             buildWebsiteTooltipContent(website) {
@@ -13763,7 +15133,7 @@
                         if (domain && currentSrc.includes('/wp-content/uploads/coolai_favicons/')) {
                             // 静态文件加载失败，切换到API URL
                             if (window.wpConfig && window.wpConfig.restUrl) {
-                                this.src = `${window.wpConfig.restUrl}coolai/v1/favicon?domain=${encodeURIComponent(domain)}`;
+                                this.src = wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain));
                                 return;
                             }
                         }
@@ -15716,9 +17086,8 @@
                     return;
                 }
                 
-                // 检查是否登录 WordPress
-                if (!wpIntegration.checkLoginStatus()) {
-                    this.showSaveNotification('请先登录 WordPress');
+                if (!wpIntegration.canRefreshIcons()) {
+                    this.showSaveNotification('仅管理员可刷新共享图标', 'error');
                     return;
                 }
                 
@@ -16623,73 +17992,24 @@
                 return '网站链接';
             }
 
-            // 渲染网站图标（支持favicon和本地图标兜底）+ 🚀 图标缓存优化
-            renderWebsiteIcon(website, iconClass) {
-                const defaultIconUrl = this.getDefaultIconUrl();
+            // 书签卡片、文件夹和书桌快捷入口共用图标来源和失败处理。
+            renderWebsiteIcon(website, thumbnail = false) {
                 const domain = this.extractIconDomain(website.url);
-                
-                // 优先级1: 如果有有效的favicon URL
-                if (website.faviconUrl && website.iconType === 'favicon') {
-                    // 智能加载策略：已知成功URL -> API统一判断服务器缓存/抓取 -> 默认图标
-                    const preferredIcon = this.getPreferredFaviconUrl(domain);
-                    const apiUrl = this.getFaviconUrl(domain);
-                    const onload = this.getIconOnloadHandler(domain);
-                    const onerror = this.getIconOnerrorHandler(domain, apiUrl, defaultIconUrl, preferredIcon.allowApiFallback);
-                    
-                    // 🚀 缓存优化：检查是否已有成功加载的URL
-                    if (this.iconCache.has(this.normalizeIconDomain(domain))) {
-                        const cachedUrl = this.iconCache.get(this.normalizeIconDomain(domain));
-                        if (cachedUrl && cachedUrl !== defaultIconUrl) {
-                            // ✅ 已缓存：直接使用缓存URL，不绑定任何事件
-                            return `
-                                <img src="${cachedUrl}" 
-                                     alt="${website.name}"
-                                     data-domain="${domain}"
-                                     data-managed-icon="true"
-                                     data-cached="true"
-                                     loading="lazy"
-                                     style="width: 100%; height: 100%; object-fit: contain;"
-                                     onload="${onload}"
-                                     onerror="${onerror}">
-                            `;
-                        }
-                    }
+                const favicon = website.iconType === 'favicon' && !!domain;
+                const icon = website.icon || website.iconFallback || '';
+                if (!favicon && icon && !/^https?:\/\//i.test(icon)) {
+                    return `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1;">${this.escapeHtml(icon)}</span>`;
+                }
 
-                    // ❌ 未缓存：直接走API，避免盲试静态文件造成404等待。
-                    return `
-                        <img src="${preferredIcon.url}" 
-                             alt="${website.name}"
-                             data-domain="${domain}"
-                             data-managed-icon="true"
-                             loading="lazy"
-                             style="width: 100%; height: 100%; object-fit: contain;"
-                             onload="${onload}"
-                             onerror="${onerror}">
-                    `;
-                }
-                
-                // 优先级2: 如果有自定义http图标
-                if (website.icon && website.icon.startsWith('http')) {
-                    // ✅ 如果已缓存，直接使用
-                    if (this.iconCache.has(this.normalizeIconDomain(domain))) {
-                        return `<img src="${website.icon}" alt="${website.name}" data-domain="${domain}" data-managed-icon="true" data-cached="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${this.getIconOnloadHandler(domain)}" onerror="${this.getIconOnerrorHandler(domain, '', defaultIconUrl, false)}">`;
-                    }
-                    
-                    return `<img src="${website.icon}" alt="${website.name}" data-domain="${domain}" data-managed-icon="true" loading="lazy" style="width: 100%; height: 100%; object-fit: contain;" onload="${this.getIconOnloadHandler(domain)}" onerror="${this.getIconOnerrorHandler(domain, '', defaultIconUrl, false)}">`;
-                }
-                
-                // 优先级3: 如果有emoji或文本图标（不是http开头）
-                if (website.icon && !website.icon.startsWith('http')) {
-                    return `<span style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; padding-top: 1px;">${website.icon}</span>`;
-                }
-                
-                // 优先级4: 使用fallback图标
-                if (website.iconFallback && !website.iconFallback.startsWith('http')) {
-                    return `<span style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; line-height: 1; padding-top: 1px;">${website.iconFallback}</span>`;
-                }
-                
-                // 优先级5: 默认使用默认图标
-                return `<img src="${defaultIconUrl}" alt="默认图标" data-domain="${domain}" data-managed-icon="true" style="width: 100%; height: 100%; object-fit: contain;">`;
+                const source = favicon ? this.getPreferredFaviconUrl(domain) : { url: icon || this.getDefaultIconUrl() };
+                const escapeAttribute = value => this.escapeHtml(value).replace(/"/g, '&quot;');
+                const onload = favicon ? 'onload="app.handleIconLoadSuccess(this, this.dataset.domain)"' : '';
+                return `<img src="${escapeAttribute(source.url)}" alt="${escapeAttribute(website.name)}"
+                             data-domain="${escapeAttribute(domain)}" data-managed-icon="true"
+                             data-favicon="${favicon}" data-cached="${!!source.cached}"
+                             data-candidate-index="${source.cached ? -1 : 0}" loading="lazy"
+                             style="width:100%;height:100%;object-fit:${thumbnail ? 'cover' : 'contain'};"
+                             ${onload} onerror="app.handleIconLoadError(this, this.dataset.domain)">`;
             }
 
             // 获取网站图标（Favicon+本地+通用策略）
@@ -16784,7 +18104,7 @@
             
             // 异步加载网站数据（用于后续同步）
             async loadWebsitesAsync() {
-                if (!wpIntegration.checkLoginStatus() || !dataSync.isOnline) return;
+                if (!wpIntegration.canSync() || !dataSync.isOnline) return;
                 loadingManager.show('正在同步云端数据...', 'cloudSync');
                 try {
                     if (dataSync.syncQueue.length) await dataSync.processSyncQueue();
@@ -16886,7 +18206,7 @@
                 // 辅助函数：生成本地化图标URL
                 const getIconUrl = (domain) => {
                     if (window.wpConfig && window.wpConfig.restUrl) {
-                        return `${window.wpConfig.restUrl}coolai/v1/favicon?domain=${encodeURIComponent(domain)}`;
+                        return wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain));
                     }
                     return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
                 };
@@ -17346,7 +18666,7 @@
                 try {
                     this.saveCurrentCategory();
                     const settings = {
-                        searchEngine: this.state.currentEngine,
+                        searchEngine: this.enginePrefs.selected ? undefined : this.state.currentEngine,
                         viewMode: this.state.currentView,
                         bookmarksVisible: this.state.bookmarksVisible,
                         showCounts: this.state.showCounts,
@@ -17457,7 +18777,10 @@
                     const options = Array.from(document.querySelectorAll('.navbar-color-picker .color-option'));
                     const theme = options.find(option => option.dataset.theme === savedTheme) || options[1];
                     this.updateThemeColors(theme.dataset.theme);
-                    this.state.browseMode = storage.get('browseMode') === 'single' ? 'single' : 'all';
+                    this.state.browseMode = storage.get('browseMode') === 'all' ? 'all' : 'single';
+                    const pinned = storage.get('pinnedSites');
+                    this.state.pinnedSites = Array.isArray(pinned)
+                        ? [...new Set(pinned.filter(id => typeof id === 'string'))].slice(0, 6) : [];
                     const collapsed = storage.get('collapsedCategories');
                     this.state.collapsedCategories = new Set(Array.isArray(collapsed) ? collapsed : []);
                     this.setDisplayStyle(storage.get('displayStyle'), false);
@@ -17535,7 +18858,7 @@
                 // API 会自动处理：有缓存读缓存，没缓存去下载
                 if (window.wpConfig && window.wpConfig.restUrl) {
                     // 添加时间戳参数 t=Date.now() 仅在强制刷新时需要，平时不需要，利用浏览器缓存
-                    return `${window.wpConfig.restUrl}coolai/v1/favicon?domain=${encodeURIComponent(domain)}`;
+                    return wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain));
                 }
                 // 降级：如果没配置WP API，才使用外部源
                 return `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;

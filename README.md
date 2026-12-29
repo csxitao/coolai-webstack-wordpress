@@ -1,12 +1,13 @@
-# CoolAI WebStack WordPress 导航系统 v2.4.7
+# CoolAI WebStack WordPress 导航系统 v2.5.2
 
 一个集成到 WordPress 的网址收藏与导航系统，采用 WebStack 风格的左侧分类 + 右侧卡片布局。项目当前保留原有数据与后端结构，重点优化前端展示、移动端体验、卡片交互、搜索和批量管理。
 
 ## 当前状态
 
-- 当前可用版本：v2.4.7
-- [下载 v2.4.7 安装包](https://github.com/csxitao/coolai-webstack-wordpress/releases/download/v2.4.7/coolai-webstack-wordpress-v2.4.7.zip)
-- 解压后将两个目录合并到 WordPress 的 wp-content 目录。已有 v2.4.6 的站点只需更新 themes/justnews/coolai-nav.html 并清理缓存。
+- 当前可用版本：v2.5.2
+- [下载 v2.5.2 安装包](https://github.com/csxitao/coolai-webstack-wordpress/releases/download/v2.5.2/coolai-webstack-wordpress-v2.5.2.zip)
+- 解压后将两个目录合并到 WordPress 的 wp-content 目录。升级前请备份书签和现有文件。本版同时更新后台插件和主题模板，覆盖两个目录中的同名文件后清理页面缓存。
+- 在后台「CoolAI 导航 → 系统设置」可开启 WP-Cron 每日备份。数据库保留最近 7 份，可下载 JSON。
 - 主要前端文件：`themes/justnews/coolai-nav.html`
 - 预览/参考副本：`coolai-webstack-preview/`
 - GitHub 仓库：https://github.com/csxitao/coolai-webstack-wordpress

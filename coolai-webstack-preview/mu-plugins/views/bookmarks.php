@@ -136,9 +136,8 @@ $categories = array_unique(array_column($bookmarks_data, 'category'));
                                                     $upload_dir = wp_upload_dir();
                                                     $static_favicon_url = $upload_dir['baseurl'] . '/coolai_favicons/' . $domain . '.png';
                                                     // REST API 作为备用（如果静态文件不存在时使用）
-                                                    $api_favicon_url = rest_url('coolai/v1/favicon?domain=' . $domain);
-                                                    // 使用首字母作为初始占位符
-                                                    $first_char = mb_substr($bookmark['title'], 0, 1, 'UTF-8');
+                                                    $api_favicon_url = add_query_arg('domain', $domain, rest_url('coolai/v1/favicon'));
+
                                                     ?>
                                                     <img class="lazy-favicon" 
                                                          data-src="<?php echo esc_url($static_favicon_url); ?>" 

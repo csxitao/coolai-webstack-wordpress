@@ -47,7 +47,7 @@ $user = wp_get_current_user();
                             <div class="coolai-bookmark-icon">
                                 <?php 
                                 $domain = parse_url($bookmark['url'], PHP_URL_HOST);
-                                $favicon_url = rest_url('coolai/v1/favicon?domain=' . $domain);
+                                $favicon_url = add_query_arg('domain', $domain, rest_url('coolai/v1/favicon'));
                                 ?>
                                 <img src="<?php echo esc_url($favicon_url); ?>" alt="">
                             </div>

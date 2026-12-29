@@ -213,7 +213,7 @@ if (!defined('ABSPATH')) exit;
                     <span class="dashicons dashicons-download"></span>
                     <span>导出数据</span>
                 </button>
-                <a href="<?php echo rest_url('coolai/v1/sync/status'); ?>" target="_blank" class="coolai-action-btn">
+                <a href="<?php echo esc_url(add_query_arg('_wpnonce', wp_create_nonce('wp_rest'), rest_url('coolai/v1/sync/status'))); ?>" target="_blank" class="coolai-action-btn">
                     <span class="dashicons dashicons-admin-plugins"></span>
                     <span>测试 API</span>
                 </a>
@@ -230,7 +230,7 @@ if (!defined('ABSPATH')) exit;
             <table class="form-table">
                 <tr>
                     <th>插件版本</th>
-                    <td><code>v2.4.1 (Admin Panel v1.0.0)</code></td>
+                    <td><code>v<?php echo esc_html(self::VERSION); ?></code></td>
                 </tr>
                 <tr>
                     <th>WordPress 版本</th>
@@ -244,7 +244,7 @@ if (!defined('ABSPATH')) exit;
                     <th>REST API 地址</th>
                     <td>
                         <code><?php echo rest_url('coolai/v1/'); ?></code>
-                        <a href="<?php echo rest_url('coolai/v1/sync/status'); ?>" target="_blank" class="button button-small">测试</a>
+                        <a href="<?php echo esc_url(add_query_arg('_wpnonce', wp_create_nonce('wp_rest'), rest_url('coolai/v1/sync/status'))); ?>" target="_blank" class="button button-small">测试</a>
                     </td>
                 </tr>
                 <tr>

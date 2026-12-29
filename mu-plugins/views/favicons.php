@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) exit;
         <span class="dashicons dashicons-upload"></span> 手动上传图标
     </button>
     <button class="page-title-action" onclick="coolaiClearAllCache()">
-        <span class="dashicons dashicons-trash"></span> 清空全部缓存
+        <span class="dashicons dashicons-trash"></span> 清理自动缓存
     </button>
     <hr class="wp-header-end">
     
@@ -115,11 +115,11 @@ if (!defined('ABSPATH')) exit;
                                     <span class="dashicons dashicons-upload"></span>
                                 </button>
                                 <button class="button button-small" 
-                                        onclick="coolaiRefreshFavicon('<?php echo esc_js($favicon['domain']); ?>')"
+                                        onclick="coolaiRefreshFavicon('<?php echo esc_js($favicon['domain']); ?>', this)"
                                         title="刷新图标">
                                     <span class="dashicons dashicons-update"></span>
                                 </button>
-                                <?php if ($favicon['has_file']): ?>
+                                <?php if ($favicon['has_file'] && $favicon['source'] !== 'manual'): ?>
                                 <button class="button button-small button-link-delete" 
                                         onclick="coolaiDeleteFavicon('<?php echo esc_js($favicon['domain']); ?>')"
                                         title="删除">
@@ -518,7 +518,7 @@ function submitUpload() {
 }
 
 function coolaiClearAllCache() {
-    if (!confirm('确定要清空所有 Favicon 缓存吗？此操作不可恢复！')) {
+    if (!confirm('只清理自动生成的图标，保留手动上传和来源未知的文件。确认继续？')) {
         return;
     }
     
@@ -548,7 +548,7 @@ function coolaiClearAllCache() {
 }
 
 function coolaiDeleteFavicon(domain) {
-    if (!confirm('确定要删除 ' + domain + ' 的图标缓存吗？')) {
+    if (!confirm('确定要删除 ' + domain + ' 的所有本地图标文件（含手动上传）吗？')) {
         return;
     }
     
@@ -565,22 +565,26 @@ function coolaiDeleteFavicon(domain) {
             if (response.success) {
                 alert(response.data.message);
                 location.reload();
+            } else {
+                alert(response.data || '删除失败');
             }
         }
     });
 }
 
-function coolaiRefreshFavicon(domain) {
+function coolaiRefreshFavicon(domain, button) {
     if (!confirm('确定要重新获取 ' + domain + ' 的图标吗？\n\n只更新自动缓存，保留手动上传的图标。')) {
         return;
     }
     
-    const button = event.target;
+
     const originalText = button.innerHTML;
     button.innerHTML = '<span class="dashicons dashicons-update" style="animation: spin 1s linear infinite;"></span>';
     button.disabled = true;
     
-    const url = coolaiAdmin.restUrl + 'favicon?domain=' + encodeURIComponent(domain) + '&refresh=1';
+    const url = new URL(coolaiAdmin.faviconUrl, location.href);
+    url.searchParams.set('domain', domain);
+    url.searchParams.set('refresh', '1');
     
     // 使用fetch加载图标
     fetch(url, {

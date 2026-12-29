@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: CoolAI Integration
- * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.4.7 安全加固版)
- * Version: 2.4.7
+ * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.5.2 安全加固版)
+ * Version: 2.5.2
  * Author: CoolAI Team
  * Author URI: https://coolai.top
  * 
@@ -70,11 +70,6 @@ class CoolAI_WordPress_Integration {
     const MAX_DATA_SIZE = 1048576;
     
     /**
-     * 日志级别（ERROR | WARNING | INFO | DEBUG）
-     */
-    const LOG_LEVEL = 'INFO';
-    
-    /**
      * 获取单例实例
      */
     public static function get_instance() {
@@ -102,7 +97,7 @@ class CoolAI_WordPress_Integration {
         add_action('admin_notices', array($this, 'show_admin_notices'));
         
         // 添加调试日志
-        $this->log('CoolAI Integration 已加载 v2.4.7 (安全加固版)', 'INFO');
+        $this->log('CoolAI Integration 已加载 v2.5.2 (安全加固版)', 'INFO');
     }
     
     /**
@@ -204,19 +199,22 @@ class CoolAI_WordPress_Integration {
      * 速率限制检查
      */
     private function check_rate_limit($user_id) {
-        $key = 'coolai_rate_limit_' . $user_id;
+        $now = time();
+        $key = 'coolai_rate_limit_' . $user_id . '_' . intdiv($now, self::RATE_LIMIT_WINDOW);
+        $remaining = self::RATE_LIMIT_WINDOW - ($now % self::RATE_LIMIT_WINDOW);
+        $limit = max(10, min(1000, (int) get_option('coolai_rate_limit', self::RATE_LIMIT_REQUESTS)));
         $count = get_transient($key) ?: 0;
         
-        if ($count >= self::RATE_LIMIT_REQUESTS) {
+        if ($count >= $limit) {
             $this->log("速率限制触发：用户={$user_id}, 请求数={$count}", 'WARNING');
             return new WP_Error(
                 'coolai_rate_limit',
                 '请求过于频繁，请稍后再试',
-                array('status' => 429, 'retry_after' => self::RATE_LIMIT_WINDOW)
+                array('status' => 429, 'retry_after' => $remaining)
             );
         }
         
-        set_transient($key, $count + 1, self::RATE_LIMIT_WINDOW);
+        set_transient($key, $count + 1, $remaining);
         return true;
     }
     
@@ -237,6 +235,11 @@ class CoolAI_WordPress_Integration {
             );
         }
         
+        if (strpos($request->get_route(), '/' . self::API_NAMESPACE . '/sync') === 0
+            && !get_option('coolai_enable_api', true)) {
+            return new WP_Error('coolai_sync_disabled', '管理员已关闭云同步', array('status' => 403));
+        }
+
         // 频率限制检查
         $rate_check = $this->check_rate_limit($user_id);
         if (is_wp_error($rate_check)) {
@@ -309,7 +312,7 @@ class CoolAI_WordPress_Integration {
             'timestamp' => time(),
             'client_timestamp' => intval($request->get_param('timestamp')),
             'revision' => wp_generate_uuid4(),
-            'version' => '2.4.7',
+            'version' => '2.5.2',
             'user_id' => $user_id
         );
         // 用原值作为更新条件，防止并发写入覆盖其他设备的新数据。
@@ -339,6 +342,7 @@ class CoolAI_WordPress_Integration {
         
         $this->log("保存成功：用户={$user_id}, 键={$key}, 大小=" . strlen($json_data), 'INFO');
         
+        wp_cache_delete('coolai_status_' . $user_id, 'coolai_status');
         // 记录同步统计
         $this->record_sync_stat($user_id, $key);
         
@@ -576,6 +580,7 @@ class CoolAI_WordPress_Integration {
         }
         
         // 检查缓存（内存缓存优先）
+        $ttl = max(1, min(168, (int) get_option('coolai_cache_duration', 12))) * HOUR_IN_SECONDS;
         $cache_key = 'coolai_favicon_' . md5($domain);
         if (!$refresh) {
             $cached_url = wp_cache_get($cache_key, 'coolai_favicons');
@@ -591,7 +596,7 @@ class CoolAI_WordPress_Integration {
             if ($refresh) {
                 return array('success' => true, 'url' => $saved_favicon['url'], 'manual' => true);
             }
-            wp_cache_set($cache_key, $saved_favicon['url'], 'coolai_favicons', 12 * HOUR_IN_SECONDS);
+            wp_cache_set($cache_key, $saved_favicon['url'], 'coolai_favicons', $ttl);
             wp_redirect($saved_favicon['url']);
             exit;
         }
@@ -638,7 +643,7 @@ Deny from all");
         // 注意：这里只检查自动缓存的文件，手动上传的已在步骤1处理
         if (file_exists($file_path) && !$refresh) {
             // 设置内存缓存（12小时）
-            wp_cache_set($cache_key, $file_url, 'coolai_favicons', 12 * HOUR_IN_SECONDS);
+            wp_cache_set($cache_key, $file_url, 'coolai_favicons', $ttl);
             wp_redirect($file_url);
             exit;
         }
@@ -677,7 +682,7 @@ Deny from all");
                     (strpos($content_type, 'image') !== false || strpos($content_type, 'application/octet-stream') !== false)) {
                     
                     // 验证是否真的是图片文件（防止XSS）
-                    $detected_type = function_exists('finfo_buffer')
+                    $detected_type = class_exists('finfo')
                         ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body)
                         : (getimagesizefromstring($body)['mime'] ?? '');
                     
@@ -698,8 +703,9 @@ Deny from all");
             if ($bytes_written === strlen($image_data) && rename($temp, $file_path)) {
                 // 设置文件权限（只读）
                 @chmod($file_path, 0644);
+                update_option('coolai_auto_icon_' . md5($domain), $safe_filename, false);
                 // 设置内存缓存
-                wp_cache_set($cache_key, $file_url, 'coolai_favicons', 12 * HOUR_IN_SECONDS);
+                wp_cache_set($cache_key, $file_url, 'coolai_favicons', $ttl);
                 if ($refresh) {
                     return array('success' => true, 'url' => $file_url);
                 }
@@ -815,9 +821,9 @@ Deny from all");
                 // 检查是否为有效图片（大于100字节）
                 if ($code === 200 && strlen($body) > 100) {
                     // 检测图片类型
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $mime = finfo_buffer($finfo, $body);
-                    finfo_close($finfo);
+                    $mime = class_exists('finfo')
+                        ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body)
+                        : (getimagesizefromstring($body)['mime'] ?? '');
                     
                     if (strpos($mime, 'image/') === 0) {
                         $this->log("Favicon获取成功: {$domain} from {$url}");
@@ -1118,23 +1124,10 @@ Deny from all");
      * 日志记录（支持日志级别过滤）
      */
     private function log($message, $level = 'INFO') {
-        // 日志级别优先级：ERROR > WARNING > INFO > DEBUG
-        $levels = array('ERROR' => 4, 'WARNING' => 3, 'INFO' => 2, 'DEBUG' => 1);
-        $current_level = $levels[self::LOG_LEVEL] ?? 2;
-        $message_level = $levels[$level] ?? 2;
-        
-        // 如果消息级别低于配置级别，不记录
-        if ($message_level < $current_level) {
+        if (!get_option('coolai_debug_mode', false) && !in_array($level, array('WARNING', 'ERROR'), true)) {
             return;
         }
-        
-        // 生产环境只记录警告和错误
-        if (!defined('WP_DEBUG') || !WP_DEBUG) {
-            if ($level !== 'ERROR' && $level !== 'WARNING') {
-                return;
-            }
-        }
-        
+
         $timestamp = current_time('Y-m-d H:i:s');
         error_log("[CoolAI][{$level}][{$timestamp}] {$message}");
     }
@@ -1151,18 +1144,13 @@ Deny from all");
         $rest_url = rest_url(self::API_NAMESPACE . '/sync/status');
         
         echo '<div class="notice notice-info is-dismissible">';
-        echo '<p><strong>CoolAI Integration v2.4.2</strong> 已激活 (性能优化版)</p>';
+        echo '<p><strong>CoolAI Integration v2.5.2</strong> 已激活 (性能优化版)</p>';
         echo '<p>✅ 对象缓存 | ✅ 速率限制 | ✅ 日志分级 | ✅ 同步统计</p>';
         echo '<p>REST API端点: <code>' . esc_html($rest_url) . '</code></p>';
-        echo '<p><a href="' . esc_url($rest_url) . '" target="_blank">测试API</a></p>';
+        echo '<p><a href="' . esc_url(add_query_arg('_wpnonce', wp_create_nonce('wp_rest'), $rest_url)) . '" target="_blank">测试API</a></p>';
         echo '</div>';
     }
 }
 
 // 初始化插件
 CoolAI_WordPress_Integration::get_instance();
-
-// 调试信息
-if (defined('WP_DEBUG') && WP_DEBUG) {
-    error_log('[CoolAI] Must-Use Plugin loaded successfully v2.4.2 (Performance Optimized)');
-}
