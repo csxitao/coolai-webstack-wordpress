@@ -84,7 +84,7 @@ if (!defined('ABSPATH')) exit;
                              data-status="<?php echo esc_attr($favicon['status']); ?>"
                              data-size="<?php echo esc_attr($favicon['size_bytes']); ?>">
                             <div class="coolai-favicon-preview">
-                                <img src="<?php echo esc_url($favicon['url']); ?>" 
+                                <img src="<?php echo esc_url($favicon['url']); ?>"
                                      alt="<?php echo esc_attr($favicon['domain']); ?>"
                                      loading="lazy"
                                      onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'64\' height=\'64\'%3E%3Crect width=\'64\' height=\'64\' fill=\'%23ddd\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' text-anchor=\'middle\' dy=\'.3em\' fill=\'%23999\' font-size=\'20\'%3E?\%3C/text%3E%3C/svg%3E'">
@@ -470,6 +470,29 @@ function coolaiUploadForDomain(domain) {
     jQuery('#uploadDomain').val(domain);
 }
 
+// 同一浏览器的导航页只需要更新被操作的域名。
+function updateNavigationIcon({domain, url, files}) {
+    try {
+        const cache = JSON.parse(localStorage.getItem('coolai_icon_cache') || '{}');
+        if (files) {
+            const removed = new Set(files);
+            for (const [host, cached] of Object.entries(cache)) {
+                const name = String(cached).split('?')[0].split('/').pop();
+                if (removed.has(name)) delete cache[host];
+            }
+        } else if (url) {
+            const fresh = new URL(url, location.href);
+            fresh.searchParams.set('t', Date.now());
+            cache[domain.toLowerCase()] = fresh.href;
+        } else {
+            delete cache[domain.toLowerCase()];
+        }
+        localStorage.setItem('coolai_icon_cache', JSON.stringify(cache));
+    } catch (error) {
+        console.warn('导航图标缓存更新失败', error);
+    }
+}
+
 function submitUpload() {
     const domain = jQuery('#uploadDomain').val().trim();
     const file = jQuery('#uploadFile')[0].files[0];
@@ -502,6 +525,7 @@ function submitUpload() {
         },
         success: function(response) {
             if (response.success) {
+                updateNavigationIcon(response.data);
                 alert('上传成功！页面将刷新。');
                 location.reload();
             } else {
@@ -535,6 +559,7 @@ function coolaiClearAllCache() {
         },
         success: function(response) {
             if (response.success) {
+                if (response.data.files?.length) updateNavigationIcon(response.data);
                 alert(response.data.message);
                 location.reload();
             } else {
@@ -563,6 +588,7 @@ function coolaiDeleteFavicon(domain) {
         },
         success: function(response) {
             if (response.success) {
+                updateNavigationIcon({domain});
                 alert(response.data.message);
                 location.reload();
             } else {
@@ -594,6 +620,7 @@ function coolaiRefreshFavicon(domain, button) {
         .then(response => {
             return response.json().then(data => {
                 if (!response.ok || !data.success) throw new Error(data.message || '刷新失败');
+                updateNavigationIcon({domain, url: data.url});
                 // 成功后等待1秒再刷新页面，让新图标有时间加载
                 setTimeout(function() {
                     location.reload();

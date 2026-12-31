@@ -134,7 +134,13 @@ $categories = array_unique(array_column($bookmarks_data, 'category'));
                                                     $domain = parse_url($bookmark['url'], PHP_URL_HOST);
                                                     // ⚡ 优化：使用静态路径直接加载（和前端一致，超快）
                                                     $upload_dir = wp_upload_dir();
-                                                    $static_favicon_url = $upload_dir['baseurl'] . '/coolai_favicons/' . $domain . '.png';
+                                                    $favicon_base = $upload_dir['baseurl'] . '/coolai_favicons';
+                                                    $static_favicon_url = $favicon_base . '/' . $domain . '.png';
+                                                    if (is_callable(array('CoolAI_WordPress_Integration', 'static_favicon_url'))) {
+                                                        $static_favicon_url = CoolAI_WordPress_Integration::static_favicon_url(
+                                                            $domain, $upload_dir['basedir'] . '/coolai_favicons', $favicon_base
+                                                        ) ?: $static_favicon_url;
+                                                    }
                                                     // REST API 作为备用（如果静态文件不存在时使用）
                                                     $api_favicon_url = add_query_arg('domain', $domain, rest_url('coolai/v1/favicon'));
 

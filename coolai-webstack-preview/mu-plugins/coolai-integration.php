@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: CoolAI Integration
- * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.5.2 安全加固版)
- * Version: 2.5.2
+ * Description: CoolAI 导航系统的WordPress集成插件 - Must-Use Plugin版本 (v2.5.4 安全加固版)
+ * Version: 2.5.4
  * Author: CoolAI Team
  * Author URI: https://coolai.top
  * 
@@ -25,8 +25,10 @@
  * POST /wp-json/coolai/v1/sync            - 保存数据
  * GET  /wp-json/coolai/v1/sync?key=xxx    - 获取数据
  * GET  /wp-json/coolai/v1/sync/status     - 同步状态
- * GET  /wp-json/coolai/v1/sync/all        - 所有数据
+ * GET  /wp-json/coolai/v1/sync/all        - 书签、分类和排序
  * GET  /wp-json/coolai/v1/favicon?domain= - Favicon代理（永久存储）
+ * POST /wp-json/coolai/v1/favicon/index - 按域名批量查找已有图标
+ * POST /wp-json/coolai/v1/favicon/live - 实时获取图标（仅客户端保存）
  * 
  * ========================================
  * 安装方法
@@ -57,6 +59,9 @@ class CoolAI_WordPress_Integration {
      * API命名空间
      */
     const API_NAMESPACE = 'coolai/v1';
+    const SYNC_KEYS = array('bookmarks_websites', 'bookmarks_categories', 'categoryOrder');
+    // 隔离旧版含偏好信息的状态缓存。
+    const STATUS_CACHE_PREFIX = 'coolai_status_core_';
     
     /**
      * 速率限制配置
@@ -97,7 +102,7 @@ class CoolAI_WordPress_Integration {
         add_action('admin_notices', array($this, 'show_admin_notices'));
         
         // 添加调试日志
-        $this->log('CoolAI Integration 已加载 v2.5.2 (安全加固版)', 'INFO');
+        $this->log('CoolAI Integration 已加载 v2.5.4 (安全加固版)', 'INFO');
     }
     
     /**
@@ -178,6 +183,28 @@ class CoolAI_WordPress_Integration {
             )
         ));
         
+        // 使用独立路径，避免与站点的旧版 favicon 和 warmup 接口重名。
+        register_rest_route(self::API_NAMESPACE, '/favicon/index', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'get_favicon_index'),
+            'permission_callback' => '__return_true',
+            'args' => array(
+                'domains' => array(
+                    'required' => true, 'type' => 'array', 'minItems' => 1, 'maxItems' => 100,
+                    'items' => array('type' => 'string', 'maxLength' => 253)
+                )
+            )
+        ));
+
+        register_rest_route(self::API_NAMESPACE, '/favicon/live', array(
+            'methods' => 'POST',
+            'callback' => array($this, 'get_live_favicon'),
+            'permission_callback' => '__return_true',
+            'args' => array(
+                'domain' => array('required' => true, 'type' => 'string')
+            )
+        ));
+
         // 获取网页元数据（标题、描述）- 用于添加网站时自动获取信息
         register_rest_route(self::API_NAMESPACE, '/fetch-meta', array(
             'methods' => 'GET',
@@ -254,27 +281,12 @@ class CoolAI_WordPress_Integration {
      * 验证数据键名
      */
     public function validate_key($key, $request, $param) {
-        // 允许的键名格式：字母、数字、下划线、连字符
-        if (!preg_match('/^[a-zA-Z0-9_-]+$/', $key)) {
-            return new WP_Error(
-                'coolai_invalid_key',
-                '无效的数据键名格式',
-                array('status' => 400)
-            );
+        if (!in_array($key, self::SYNC_KEYS, true)) {
+            return new WP_Error('coolai_invalid_key', '只允许同步书签、分类和排序', array('status' => 400));
         }
-        
-        // 键名长度限制
-        if (strlen($key) > 50) {
-            return new WP_Error(
-                'coolai_key_too_long',
-                '数据键名过长（最多50字符）',
-                array('status' => 400)
-            );
-        }
-        
         return true;
     }
-    
+
     /**
      * 保存数据
      */
@@ -282,6 +294,8 @@ class CoolAI_WordPress_Integration {
         $user_id = get_current_user_id();
         
         $key = $request->get_param('key');
+        $valid = $this->validate_key($key, $request, 'key');
+        if (is_wp_error($valid)) return $valid;
         $data = $request->get_param('data');
         if (!is_array($data)) {
             return new WP_Error('coolai_invalid_data', '数据格式错误', array('status' => 400));
@@ -312,7 +326,7 @@ class CoolAI_WordPress_Integration {
             'timestamp' => time(),
             'client_timestamp' => intval($request->get_param('timestamp')),
             'revision' => wp_generate_uuid4(),
-            'version' => '2.5.2',
+            'version' => '2.5.4',
             'user_id' => $user_id
         );
         // 用原值作为更新条件，防止并发写入覆盖其他设备的新数据。
@@ -342,7 +356,7 @@ class CoolAI_WordPress_Integration {
         
         $this->log("保存成功：用户={$user_id}, 键={$key}, 大小=" . strlen($json_data), 'INFO');
         
-        wp_cache_delete('coolai_status_' . $user_id, 'coolai_status');
+        wp_cache_delete(self::STATUS_CACHE_PREFIX . $user_id, 'coolai_status');
         // 记录同步统计
         $this->record_sync_stat($user_id, $key);
         
@@ -396,6 +410,8 @@ class CoolAI_WordPress_Integration {
     public function get_data($request) {
         $user_id = get_current_user_id();
         $key = $request->get_param('key');
+        $valid = $this->validate_key($key, $request, 'key');
+        if (is_wp_error($valid)) return $valid;
         
         $this->log("获取数据请求：用户={$user_id}, 键={$key}");
         
@@ -438,31 +454,18 @@ class CoolAI_WordPress_Integration {
         $this->log("获取状态请求：用户={$user_id}");
         
         // 检查缓存
-        $cache_key = 'coolai_status_' . $user_id;
+        $cache_key = self::STATUS_CACHE_PREFIX . $user_id;
         $cached = wp_cache_get($cache_key, 'coolai_status');
         if ($cached !== false) {
             return $cached;
         }
         
-        // 使用更安全的LIKE查询（转义特殊字符）
-        global $wpdb;
-        $like_pattern = $wpdb->esc_like('coolai_') . '%';
-        $meta_keys = $wpdb->get_col($wpdb->prepare(
-            "SELECT meta_key FROM {$wpdb->usermeta} 
-            WHERE user_id = %d AND meta_key LIKE %s",
-            $user_id,
-            $like_pattern
-        ));
-        
         $status = array();
-        foreach ($meta_keys as $meta_key) {
-            // 再次验证键名格式（双重防护）
-            if (!preg_match('/^coolai_[a-zA-Z0-9_-]+$/', $meta_key)) {
+        foreach (self::SYNC_KEYS as $key) {
+            $data = get_user_meta($user_id, 'coolai_' . $key, true);
+            if (!is_array($data) || !isset($data['data'])) {
                 continue;
             }
-            
-            $key = str_replace('coolai_', '', $meta_key);
-            $data = get_user_meta($user_id, $meta_key, true);
             $status[$key] = array(
                 'timestamp' => isset($data['timestamp']) ? intval($data['timestamp']) : 0,
                 'version' => isset($data['version']) ? sanitize_text_field($data['version']) : 'unknown',
@@ -491,26 +494,10 @@ class CoolAI_WordPress_Integration {
         
         $this->log("获取所有数据请求：用户={$user_id}");
         
-        // 使用单次查询获取所有数据（避免N+1问题）
-        global $wpdb;
-        $like_pattern = $wpdb->esc_like('coolai_') . '%';
-        $results = $wpdb->get_results($wpdb->prepare(
-            "SELECT meta_key, meta_value FROM {$wpdb->usermeta} 
-            WHERE user_id = %d AND meta_key LIKE %s",
-            $user_id,
-            $like_pattern
-        ));
-        
+        // 明确按键读取，保留以前的云端设置记录，但不再下发给客户端。
         $all_data = array();
-        foreach ($results as $row) {
-            // 验证键名格式
-            if (!preg_match('/^coolai_[a-zA-Z0-9_-]+$/', $row->meta_key)) {
-                continue;
-            }
-            
-            $key = str_replace('coolai_', '', $row->meta_key);
-            $data = maybe_unserialize($row->meta_value);
-            
+        foreach (self::SYNC_KEYS as $key) {
+            $data = get_user_meta($user_id, 'coolai_' . $key, true);
             if (is_array($data) && isset($data['data'])) {
                 $all_data[$key] = array(
                     'data' => $data['data'],
@@ -569,57 +556,44 @@ class CoolAI_WordPress_Integration {
         $domain = preg_replace('/\/.*$/', '', $domain);
         $domain = strtolower(trim($domain));
         
-        // 严格验证域名格式（防止目录遍历和SQL注入）
-        if (empty($domain) || !preg_match('/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)*$/i', $domain)) {
-            return $this->get_default_favicon_svg(substr($domain, 0, 1));
-        }
-        
-        // 域名长度限制（防止内存溢出）
-        if (strlen($domain) > 253) {
-            return $this->get_default_favicon_svg(substr($domain, 0, 1));
+        if (empty($domain) || strlen($domain) > 253 ||
+            !preg_match('/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)*$/i', $domain)) {
+            return $this->favicon_unavailable($request, $domain);
         }
         
         // 检查缓存（内存缓存优先）
         $ttl = max(1, min(168, (int) get_option('coolai_cache_duration', 12))) * HOUR_IN_SECONDS;
         $cache_key = 'coolai_favicon_' . md5($domain);
         if (!$refresh) {
-            $cached_url = wp_cache_get($cache_key, 'coolai_favicons');
-            if ($cached_url !== false) {
-                wp_redirect($cached_url);
-                exit;
+            $cached = wp_cache_get($cache_key, 'coolai_favicons');
+            if (is_string($cached) && $cached !== '') {
+                $this->redirect_favicon($cached, $request);
             }
-        }
-        
-        // 优先使用媒体库中的手动图标。
-        $saved_favicon = $this->get_saved_favicon($domain);
-        if ($saved_favicon && !empty($saved_favicon['url'])) {
-            if ($refresh) {
-                return array('success' => true, 'url' => $saved_favicon['url'], 'manual' => true);
-            }
-            wp_cache_set($cache_key, $saved_favicon['url'], 'coolai_favicons', $ttl);
-            wp_redirect($saved_favicon['url']);
-            exit;
         }
         
         // 2. 定义本地存储路径（使用安全的文件名）
         $upload_dir = wp_upload_dir();
         $base_dir = $upload_dir['basedir'] . '/coolai_favicons';
         $base_url = $upload_dir['baseurl'] . '/coolai_favicons';
-        $safe_filename = sanitize_file_name($domain) . '.png';
-        $manual = get_option('coolai_manual_icon_' . md5($domain), '');
-        if ($manual && basename($manual) === $manual && is_file($base_dir . '/' . $manual)) {
-            $url = $base_url . '/' . $manual;
+        $existing = $this->find_local_favicon($domain, $base_dir, $base_url);
+        if (!$existing && strpos($domain, 'www.') === 0) {
+            $existing = $this->find_local_favicon(substr($domain, 4), $base_dir, $base_url);
+            // 主域名的图标由主域名缓存管理，避免 www 副本一直指向旧文件。
+            if ($existing && !$refresh) {
+                $this->redirect_favicon($existing['url'], $request);
+            }
+        }
+        if ($existing && (!$refresh || $existing['manual'])) {
+            $url = $existing['url'];
             if ($refresh) {
                 return array('success' => true, 'url' => $url, 'manual' => true);
             }
-            wp_redirect($url);
-            exit;
+            wp_cache_set($cache_key, $url, 'coolai_favicons', $ttl);
+            $this->redirect_favicon($url, $request);
         }
-        // 旧版上传和自动缓存共用文件名，刷新时另存新图标，保留原文件。
-        $auto_filename = sanitize_file_name($domain) . '.auto.png';
-        if (is_file($base_dir . '/' . $auto_filename) || ($refresh && is_file($base_dir . '/' . $safe_filename))) {
-            $safe_filename = $auto_filename;
-        }
+        // 初次抓取沿用普通 PNG，刷新已有文件时保留旧文件，优先使用自动副本。
+        $stem = sanitize_file_name($domain);
+        $safe_filename = $stem . ($existing ? '.auto.png' : '.png');
         $file_path = $base_dir . '/' . $safe_filename;
         $file_url = $base_url . '/' . $safe_filename;
 
@@ -627,7 +601,7 @@ class CoolAI_WordPress_Integration {
         if (!file_exists($base_dir)) {
             if (!wp_mkdir_p($base_dir)) {
                 $this->log('创建favicon目录失败');
-                return $this->get_default_favicon_svg(substr($domain, 0, 1));
+                return $this->favicon_unavailable($request, $domain);
             }
             // 创建 .htaccess 保护文件
             $htaccess = $base_dir . '/.htaccess';
@@ -639,64 +613,21 @@ Deny from all");
             }
         }
 
-        // 3. 如果文件存在且不是强制刷新，直接重定向到本地文件 (极速!)
-        // 注意：这里只检查自动缓存的文件，手动上传的已在步骤1处理
-        if (file_exists($file_path) && !$refresh) {
-            // 设置内存缓存（12小时）
-            wp_cache_set($cache_key, $file_url, 'coolai_favicons', $ttl);
-            wp_redirect($file_url);
-            exit;
-        }
-
-        // 下载成功后才替换自动缓存，保留媒体库中的手动图标。
-        // 5. 文件不存在或强制刷新：开始抓取
-        // 优先使用 Google S2 (高清)，备用 DuckDuckGo
-        $sources = [
-            'https://www.google.com/s2/favicons?domain=' . urlencode($domain) . '&sz=128',
-            'https://icons.duckduckgo.com/ip3/' . urlencode($domain) . '.ico',
-            'https://' . urlencode($domain) . '/favicon.ico'
-        ];
-
-        $image_data = false;
-        $max_size = 512 * 1024; // 最大512KB
-
-        foreach ($sources as $source) {
-            $response = wp_safe_remote_get($source, array(
-                'timeout' => 8,
-                'limit_response_size' => 512 * 1024,
-                'sslverify' => true, // 启用SSL验证提高安全性
-                'redirection' => 3,
-                'headers' => array(
-                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                )
-            ));
-
-            if (!is_wp_error($response) && wp_remote_retrieve_response_code($response) === 200) {
-                $content_type = wp_remote_retrieve_header($response, 'content-type');
-                $body = wp_remote_retrieve_body($response);
-                
-                // 严格验证：检查大小、类型和内容
-                if (!empty($body) && 
-                    strlen($body) > 100 && 
-                    strlen($body) < $max_size &&
-                    (strpos($content_type, 'image') !== false || strpos($content_type, 'application/octet-stream') !== false)) {
-                    
-                    // 验证是否真的是图片文件（防止XSS）
-                    $detected_type = class_exists('finfo')
-                        ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body)
-                        : (getimagesizefromstring($body)['mime'] ?? '');
-                    
-                    if (in_array($detected_type, array('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/x-icon', 'image/vnd.microsoft.icon'), true)) {
-                        $image_data = $body;
-                        $this->log("Favicon下载成功: {$domain} ({$detected_type}, " . strlen($body) . " bytes)");
-                        break;
-                    }
-                }
-            }
-        }
+        // 常规加载和后台刷新仍按原有顺序抓取，仅此路径保存共享图片。
+        $download = $this->fetch_favicon_from_services($domain);
+        $image_data = $download['data'] ?? false;
 
         // 4. 保存并服务
         if ($image_data) {
+            // 下载期间管理员可能刚上传图标，写入前再核对一次。
+            $manual = get_option('coolai_manual_icon_' . md5($domain), '');
+            if ($manual && basename($manual) === $manual && is_file($base_dir . '/' . $manual)) {
+                $url = $base_url . '/' . $manual;
+                if ($refresh) {
+                    return array('success' => true, 'url' => $url, 'manual' => true);
+                }
+                $this->redirect_favicon($url, $request);
+            }
             // 安全保存到本地
             $temp = tempnam($base_dir, 'coolai-');
             $bytes_written = $temp ? file_put_contents($temp, $image_data, LOCK_EX) : false;
@@ -704,14 +635,18 @@ Deny from all");
                 // 设置文件权限（只读）
                 @chmod($file_path, 0644);
                 update_option('coolai_auto_icon_' . md5($domain), $safe_filename, false);
-                // 设置内存缓存
+                if ($refresh) {
+                    $file_url = add_query_arg('t', (string) round(microtime(true) * 1000), $file_url);
+                } else {
+                    // 首次生成后避开先前同路径可能缓存的 404。
+                    $file_url = add_query_arg('t', filemtime($file_path), $file_url);
+                }
                 wp_cache_set($cache_key, $file_url, 'coolai_favicons', $ttl);
                 if ($refresh) {
                     return array('success' => true, 'url' => $file_url);
                 }
                 // 重定向到新保存的本地文件
-                wp_redirect($file_url);
-                exit;
+                $this->redirect_favicon($file_url, $request);
             } else {
                 if ($temp && file_exists($temp)) {
                     wp_delete_file($temp);
@@ -723,18 +658,133 @@ Deny from all");
         if ($refresh) {
             return new WP_Error('coolai_refresh_failed', '获取失败，已保留原图标', array('status' => 502));
         }
-        // 5. 抓取彻底失败：返回默认图标
-        // 如果本地有旧文件（即使刷新失败），还是返回旧文件
+        // 如果本地有旧文件，即使刷新失败也继续使用。
         if (file_exists($file_path)) {
-            wp_redirect($file_url);
-            exit;
+            $this->redirect_favicon($file_url, $request);
         }
         
-        // 实在没有，返回默认图标
+        return $this->favicon_unavailable($request, $domain);
+    }
+
+    private function redirect_favicon($url, $request) {
+        // 兼容旧版前台携带的时间戳。
+        $stamp = $request->get_param('t');
+        if ($request->get_param('fallback') === 'client' && is_string($stamp) && preg_match('/^\d{13}$/D', $stamp)) {
+            $url = add_query_arg('t', $stamp, $url);
+        }
+        wp_redirect($url);
+        exit;
+    }
+
+    private function favicon_unavailable($request, $domain) {
+        // 导航页自行显示网站首字母，其他旧调用方仍可直接使用 SVG。
+        if ($request->get_param('refresh') || $request->get_param('fallback') === 'client' || $request->get_param('icon_rev')) {
+            return new WP_Error('coolai_favicon_unavailable', '未找到网站图标', array('status' => 404));
+        }
         $letter = strtoupper(substr($domain, 0, 1));
         return $this->get_default_favicon_svg($letter);
     }
     
+    // 只查请求中的域名。无远程下载、目录扫描、图标写入或站点书签读取。
+    public function get_favicon_index($request) {
+        global $wpdb;
+        $domains = $request->get_param('domains');
+        if (!is_array($domains) || !$domains || count($domains) > 100) {
+            return new WP_Error('coolai_bad_domains', '每批需要 1 至 100 个域名', array('status' => 400));
+        }
+        $hosts = array();
+        foreach ($domains as $domain) {
+            if (!is_string($domain) || !$this->is_favicon_domain($domain)) {
+                return new WP_Error('coolai_bad_domain', '无效的图标域名', array('status' => 400));
+            }
+            $domain = strtolower($domain);
+            $hosts[$domain] = $domain;
+            if (strpos($domain, 'www.') === 0) {
+                $hosts[substr($domain, 4)] = substr($domain, 4);
+            }
+        }
+
+        $uploads = wp_upload_dir(null, false);
+        $dir = $uploads['basedir'] . '/coolai_favicons';
+        $base = $uploads['baseurl'] . '/coolai_favicons';
+        if (function_exists('wp_prime_option_caches')) {
+            wp_prime_option_caches(array_values(array_map(function ($host) {
+                return 'coolai_manual_icon_' . md5($host);
+            }, $hosts)));
+        }
+        // 旧版使用媒体库保存图标。只进行一次批量匹配，避免每个书签一次 SQL。
+        $placeholders = implode(',', array_fill(0, count($hosts), '%s'));
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT m.meta_value AS domain, m.post_id FROM {$wpdb->postmeta} m
+             INNER JOIN {$wpdb->posts} p ON p.ID=m.post_id
+             WHERE m.meta_key IN ('coolai_favicon_domain', '_coolai_favicon_domain')
+             AND m.meta_value IN ($placeholders) AND p.post_type='attachment'
+             AND p.post_status IN ('inherit','publish') ORDER BY m.post_id DESC",
+            array_values($hosts)
+        ));
+        $attachments = array();
+        if ($rows && function_exists('_prime_post_caches')) {
+            _prime_post_caches(wp_list_pluck($rows, 'post_id'), false, true);
+        }
+        foreach ((array) $rows as $row) {
+            $host = strtolower($row->domain);
+            if (!isset($attachments[$host])) {
+                $url = wp_get_attachment_url($row->post_id);
+                if ($url) $attachments[$host] = array('url' => $url);
+            }
+        }
+
+        $files = array();
+        foreach ($hosts as $host) {
+            $files[$host] = $this->find_local_favicon($host, $dir, $base, $attachments);
+        }
+        $icons = array();
+        foreach ($domains as $domain) {
+            $domain = strtolower($domain);
+            $file = $files[$domain];
+            if (!$file && strpos($domain, 'www.') === 0) {
+                $file = $files[substr($domain, 4)];
+            }
+            $icons[$domain] = $file ? $file['url'] : null;
+        }
+        return array('icons' => $icons);
+    }
+
+    private function find_local_favicon($domain, $dir, $base_url, $attachments = null) {
+        $manual = get_option('coolai_manual_icon_' . md5($domain), '');
+        if ($manual && basename($manual) === $manual && is_file($dir . '/' . $manual)) {
+            $url = add_query_arg('t', filemtime($dir . '/' . $manual), $base_url . '/' . $manual);
+            return array('url' => $url, 'manual' => true);
+        }
+        $attachment = $attachments === null ? $this->get_saved_favicon($domain) : ($attachments[$domain] ?? null);
+        if ($attachment) {
+            return array('url' => $attachment['url'], 'manual' => true);
+        }
+        $url = self::static_favicon_url($domain, $dir, $base_url);
+        return $url ? array('url' => $url, 'manual' => false) : null;
+    }
+
+    // 后台书签列表与代理共用静态文件顺序，避免普通 PNG 遮住刷新后的副本。
+    public static function static_favicon_url($domain, $dir, $base_url) {
+        if (!$domain || !preg_match('/^[a-z0-9-]+(?:[.][a-z0-9-]+)*$/iD', $domain)) {
+            return '';
+        }
+        $domain = strtolower($domain);
+        $stem = sanitize_file_name($domain);
+        // 兼容不同 WordPress 版本对中间扩展名的处理（例如 cloud.comfy_.org）。
+        $legacy = preg_replace('/\.([a-z]{2,5}\d?)(?=\.)/', '.$1_', $domain);
+        $stems = array_unique(array($stem, $domain, $legacy));
+        foreach (array('.auto.png', '.png') as $suffix) {
+            foreach ($stems as $candidate) {
+                $name = $candidate . $suffix;
+                if (is_file($dir . '/' . $name)) {
+                    return add_query_arg('t', filemtime($dir . '/' . $name), $base_url . '/' . $name);
+                }
+            }
+        }
+        return '';
+    }
+
     /**
      * 删除已存储的 favicon（用于强制刷新）
      */
@@ -790,56 +840,178 @@ Deny from all");
         return false;
     }
     
-    /**
-     * 从多个服务获取favicon（针对日本服务器优化）
-     */
-    private function fetch_favicon_from_services($domain) {
-        // 优先级排序：日本服务器访问国际服务快
-        $services = array(
-            "https://www.google.com/s2/favicons?domain={$domain}&sz=128",
-            "https://{$domain}/favicon.ico",
-            "https://icons.duckduckgo.com/ip3/{$domain}.ico",
-            "https://api.iowen.cn/favicon/{$domain}.png",
-            "https://favicon.cccyun.cc/{$domain}"
-        );
-        
-        foreach ($services as $url) {
-            $response = wp_safe_remote_get($url, array(
-                'timeout' => 8,
-                'limit_response_size' => 512 * 1024,
-                'redirection' => 3,
-                'sslverify' => true,
-                'headers' => array(
-                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                )
-            ));
-            
-            if (!is_wp_error($response)) {
-                $code = wp_remote_retrieve_response_code($response);
-                $body = wp_remote_retrieve_body($response);
-                
-                // 检查是否为有效图片（大于100字节）
-                if ($code === 200 && strlen($body) > 100) {
-                    // 检测图片类型
-                    $mime = class_exists('finfo')
-                        ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body)
-                        : (getimagesizefromstring($body)['mime'] ?? '');
-                    
-                    if (strpos($mime, 'image/') === 0) {
-                        $this->log("Favicon获取成功: {$domain} from {$url}");
-                        return array(
-                            'data' => $body,
-                            'mime' => $mime
-                        );
-                    }
+    // 限流与同步、图标缓存相互独立，只记录最近一分钟的请求。
+    private function check_live_icon_limit($domain) {
+        $uid = get_current_user_id();
+        $identity = $uid ? 'user:' . $uid : 'ip:' . ($_SERVER['REMOTE_ADDR'] ?? '');
+        $key = 'coolai_live_' . md5($identity);
+        $domain_key = md5($domain);
+        $lock = $key . '_lock';
+        $now = time();
+
+        // 序列化同一访客的计数操作，在发起外部请求前释放锁。
+        $expires = (int) get_option($lock, 0);
+        if ($expires && $expires <= $now) {
+            delete_option($lock);
+        }
+        if (!add_option($lock, $now + 5, '', false)) {
+            return new WP_Error('coolai_live_busy', '请求处理中，请稍后重试', array('status' => 429, 'retry_after' => 1));
+        }
+        try {
+            $recent = get_transient($key) ?: array();
+            $retry = 0;
+            foreach ($recent as $i => $hit) {
+                $age = $now - $hit[0];
+                if ($age >= 60) {
+                    unset($recent[$i]);
+                } elseif ($hit[1] === $domain_key) {
+                    $retry = max($retry, 10 - $age);
                 }
             }
+            if (count($recent) >= 20) {
+                $retry = max($retry, reset($recent)[0] + 60 - $now);
+            }
+            if ($retry > 0) {
+                return new WP_Error('coolai_live_limit', '刷新过于频繁', array('status' => 429, 'retry_after' => $retry));
+            }
+            $recent[] = array($now, $domain_key);
+            if (!set_transient($key, array_values($recent), 60)) {
+                return new WP_Error('coolai_live_unavailable', '暂时无法刷新图标', array('status' => 503));
+            }
+            return true;
+        } finally {
+            delete_option($lock);
         }
-        
-        $this->log("Favicon获取失败: {$domain}");
+    }
+
+    private function is_favicon_domain($domain) {
+        return strlen($domain) <= 253 &&
+            preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/iD', $domain) &&
+            !preg_match('/\.(?:localhost|local|internal|lan|home|arpa)$/iD', $domain);
+    }
+
+    // 前台主动刷新只返回图片字节，不读取或更新共享图标、媒体库、书签。
+    public function get_live_favicon($request) {
+        $domain = strtolower(trim($request->get_param('domain')));
+        if (!$this->is_favicon_domain($domain)) {
+            return new WP_Error('coolai_invalid_domain', '请提供有效的公开网站域名', array('status' => 400));
+        }
+
+        $allowed = $this->check_live_icon_limit($domain);
+        if (is_wp_error($allowed)) {
+            return $allowed;
+        }
+        $image = $this->fetch_favicon_from_services($domain, true);
+        if (!$image) {
+            return new WP_Error('coolai_live_failed', '未能获取可用图标', array('status' => 502));
+        }
+
+        nocache_headers();
+        header('Cache-Control: private, no-store, max-age=0');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Type: ' . $image['mime']);
+        echo $image['data'];
+        exit;
+    }
+
+    // 只有前三个来源都没有可用图片时才解析站点首页，不影响已命中的图标。
+    private function favicon_sources($domain, $live, $headers) {
+        $origin = 'https://' . $domain . '/favicon.ico';
+        $google = 'https://www.google.com/s2/favicons?domain=' . urlencode($domain) . '&sz=128';
+        $duck = 'https://icons.duckduckgo.com/ip3/' . urlencode($domain) . '.ico';
+        $sources = $live ? array($origin, $google, $duck) : array($google, $duck, $origin);
+        yield from $sources;
+
+        if (!$this->is_favicon_domain($domain)) return;
+        $base = 'https://' . $domain . '/';
+        $response = wp_safe_remote_get($base, array(
+            'timeout' => 3, 'redirection' => 2, 'sslverify' => true,
+            'limit_response_size' => 128 * 1024, 'headers' => $headers
+        ));
+        if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200 ||
+            stripos((string) wp_remote_retrieve_header($response, 'content-type'), 'text/html') === false) {
+            return;
+        }
+        if (isset($response['http_response']) && method_exists($response['http_response'], 'get_response_object')) {
+            $base = $response['http_response']->get_response_object()->url ?? $base;
+        }
+        $html = wp_remote_retrieve_body($response);
+        if (!$html) return;
+        $links = array();
+        if (class_exists('WP_HTML_Tag_Processor')) {
+            $tags = new WP_HTML_Tag_Processor($html);
+            while ($tags->next_tag('LINK') && count($links) < 64) {
+                $links[] = array($tags->get_attribute('rel'), $tags->get_attribute('href'));
+            }
+        } elseif (class_exists('DOMDocument')) {
+            $doc = new DOMDocument();
+            if (!@$doc->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) return;
+            foreach ($doc->getElementsByTagName('link') as $link) {
+                $links[] = array($link->getAttribute('rel'), $link->getAttribute('href'));
+                if (count($links) >= 64) break;
+            }
+        }
+        foreach ($links as list($rel, $href)) {
+            if (!is_string($rel) || !is_string($href) || strlen($href) > 2048 ||
+                !preg_match('/(?:^|\s)(?:icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i', $rel)) continue;
+            $href = trim($href);
+            if (!$href || preg_match('/[\x00-\x20\\\\]|\.svg(?:[?#]|$)/i', $href)) continue;
+            $url = WP_Http::make_absolute_url($href, $base);
+            $parts = wp_parse_url($url);
+            if (($parts['scheme'] ?? '') !== 'https' || !$this->is_favicon_domain($parts['host'] ?? '') ||
+                isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) ||
+                in_array($url, $sources, true)) continue;
+            $sources[] = $url;
+            yield $url;
+            if (count($sources) >= 5) break;
+        }
+    }
+
+    private function fetch_favicon_from_services($domain, $live = false) {
+        $headers = array('User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
+        if ($live) {
+            $headers['Cache-Control'] = 'no-cache, no-store';
+            $headers['Pragma'] = 'no-cache';
+        }
+
+        $max_size = 512 * 1024;
+        foreach ($this->favicon_sources($domain, $live, $headers) as $source) {
+            $response = wp_safe_remote_get($source, array(
+                'timeout' => 5,
+                'limit_response_size' => $max_size,
+                'sslverify' => true,
+                'redirection' => 3,
+                'headers' => $headers
+            ));
+            if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+                continue;
+            }
+
+            $content_type = strtolower((string) wp_remote_retrieve_header($response, 'content-type'));
+            $body = wp_remote_retrieve_body($response);
+            if (strlen($body) >= $max_size || !$body ||
+                (strpos($content_type, 'image/') === false && strpos($content_type, 'application/octet-stream') === false)) {
+                continue;
+            }
+            $info = @getimagesizefromstring($body);
+            $mime = class_exists('finfo') ? (new finfo(FILEINFO_MIME_TYPE))->buffer($body) : ($info['mime'] ?? '');
+            // 对普通图片和实时图片执行相同的内容、尺寸及 ICO 目录检查。
+            if (substr($body, 0, 4) === "\x00\x00\x01\x00" && strlen($body) >= 22) {
+                $ico = unpack('vcount/x8/Vsize/Voffset', substr($body, 4, 18));
+                if (!$ico['count'] || !$ico['size'] || $ico['offset'] < 6 + 16 * $ico['count'] ||
+                    $ico['offset'] + $ico['size'] > strlen($body)) {
+                    continue;
+                }
+                $mime = 'image/x-icon';
+            } elseif (!in_array($mime, array('image/png', 'image/jpeg', 'image/gif', 'image/webp'), true) ||
+                !$info || $info[0] > 2048 || $info[1] > 2048) {
+                continue;
+            }
+            return array('data' => $body, 'mime' => $mime);
+        }
         return false;
     }
-    
+
     /**
      * 保存favicon到WordPress媒体库（永久存储）
      */
@@ -1000,15 +1172,16 @@ Deny from all");
         }
         
         // 获取 favicon URL
-        $icon_url = '';
         $upload_dir = wp_upload_dir();
         $favicon_dir = $upload_dir['basedir'] . '/coolai_favicons';
         $favicon_url_base = $upload_dir['baseurl'] . '/coolai_favicons';
         $domain_lower = strtolower($domain);
+        $icon = $this->find_local_favicon($domain_lower, $favicon_dir, $favicon_url_base);
+        $icon_url = $icon['url'] ?? '';
         
         // 检查是否已有缓存
-        foreach (array('png', 'ico', 'jpg', 'svg') as $ext) {
-            if (file_exists($favicon_dir . '/' . $domain_lower . '.' . $ext)) {
+        foreach (array('ico', 'jpg', 'svg') as $ext) {
+            if (!$icon_url && file_exists($favicon_dir . '/' . $domain_lower . '.' . $ext)) {
                 $icon_url = $favicon_url_base . '/' . $domain_lower . '.' . $ext;
                 break;
             }
@@ -1144,7 +1317,7 @@ Deny from all");
         $rest_url = rest_url(self::API_NAMESPACE . '/sync/status');
         
         echo '<div class="notice notice-info is-dismissible">';
-        echo '<p><strong>CoolAI Integration v2.5.2</strong> 已激活 (性能优化版)</p>';
+        echo '<p><strong>CoolAI Integration v2.5.4</strong> 已激活 (性能优化版)</p>';
         echo '<p>✅ 对象缓存 | ✅ 速率限制 | ✅ 日志分级 | ✅ 同步统计</p>';
         echo '<p>REST API端点: <code>' . esc_html($rest_url) . '</code></p>';
         echo '<p><a href="' . esc_url(add_query_arg('_wpnonce', wp_create_nonce('wp_rest'), $rest_url)) . '" target="_blank">测试API</a></p>';

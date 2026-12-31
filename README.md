@@ -1,12 +1,13 @@
-# CoolAI WebStack WordPress 导航系统 v2.5.2
+# CoolAI WebStack WordPress 导航系统 v2.5.4
 
 一个集成到 WordPress 的网址收藏与导航系统，采用 WebStack 风格的左侧分类 + 右侧卡片布局。项目当前保留原有数据与后端结构，重点优化前端展示、移动端体验、卡片交互、搜索和批量管理。
 
 ## 当前状态
 
-- 当前可用版本：v2.5.2
-- [下载 v2.5.2 安装包](https://github.com/csxitao/coolai-webstack-wordpress/releases/download/v2.5.2/coolai-webstack-wordpress-v2.5.2.zip)
+- 当前正式版为 [v2.5.4](https://github.com/csxitao/coolai-webstack-wordpress/releases/tag/v2.5.4)。
+- [下载 v2.5.4 完整安装包](https://github.com/csxitao/coolai-webstack-wordpress/releases/download/v2.5.4/coolai-webstack-wordpress-v2.5.4.zip)
 - 解压后将两个目录合并到 WordPress 的 wp-content 目录。升级前请备份书签和现有文件。本版同时更新后台插件和主题模板，覆盖两个目录中的同名文件后清理页面缓存。
+- 登录后只同步书签、分类和排序。布局、主题、搜索引擎等偏好保存在当前浏览器。
 - 在后台「CoolAI 导航 → 系统设置」可开启 WP-Cron 每日备份。数据库保留最近 7 份，可下载 JSON。
 - 主要前端文件：`themes/justnews/coolai-nav.html`
 - 预览/参考副本：`coolai-webstack-preview/`
@@ -30,7 +31,7 @@
 - 主题与显示：背景主题、暗黑模式、计数显示、访问统计显示等开关。
 - 数据管理：JSON 导入/导出，兼容旧格式和当前分类结构。
 - WordPress 集成：登录态、REST API 云同步、后台管理页面。
-- Favicon：多服务获取、缓存、手动刷新、后台管理。
+- 图标优先从浏览器和服务器静态文件加载，缺失时由 API 获取。手动刷新只更新当前浏览器的图标缓存。
 
 ## 文件结构
 

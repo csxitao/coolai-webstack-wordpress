@@ -3,13 +3,13 @@
     ========================================
     CoolAI WebStack 导航系统 - WordPress 集成版
     ========================================
-    版本：v2.5.2
+    版本：v2.5.4
     最后更新：2026-07-15
     
     核心功能：
     - WebStack 风格左右布局（左侧分类导航 + 右侧网址卡片）
     - WordPress 用户系统集成（登录态同步、个人中心、退出/完全退出）
-    - REST API 云端同步（多设备数据共享、本地数据合并）
+    - 云端同步书签、分类和排序，个性化设置仅保存在当前浏览器
     - 本地收藏搜索 + 搜索引擎跳转搜索
     - 分类管理（新增、重命名、删除、拖拽排序、锁定分类）
     - 网址管理（新增、编辑、删除、复制、刷新图标、访问统计）
@@ -1541,7 +1541,7 @@
             visibility: hidden;
         }
 
-        .card-menu-container-compact:hover .card-menu-trigger-compact {
+        .website-card-compact:not(.folder-item) .card-menu-container-compact:hover .card-menu-trigger-compact {
             opacity: 0;
             visibility: hidden;
         }
@@ -1581,7 +1581,7 @@
             pointer-events: auto;
         }
 
-        .card-menu-container-compact:hover .card-menu-actions-compact {
+        .website-card-compact:not(.folder-item) .card-menu-container-compact:hover .card-menu-actions-compact {
             opacity: 1;
             visibility: visible;
             transform: translateX(0);
@@ -2413,6 +2413,7 @@
         /* 菜单打开时保持显示 */
         .folder-item .card-menu-container-compact.menu-open .card-menu-trigger-compact {
             opacity: 1;
+            visibility: visible;
             background: rgba(102, 126, 234, 0.12);
         }
         
@@ -2485,6 +2486,11 @@
             background: rgba(245, 158, 11, 0.1);
         }
         
+        button[data-action="refresh-icon"]:disabled {
+            opacity: .5;
+            cursor: wait;
+        }
+
         .folder-item .card-action-btn-compact[data-action="refresh-icon"]:hover {
             background: rgba(16, 185, 129, 0.1);
         }
@@ -7630,7 +7636,7 @@
         </form>
         <p role="status" id="engineMessage"></p>
     </dialog>
-    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.5.2</span>
+    <span id="coolaiVersion" style="position:fixed;right:12px;bottom:7px;z-index:10;line-height:16px;font-size:12px;color:inherit;opacity:.7;pointer-events:none">v2.5.4</span>
     <!-- ===== 页面主体内容 ===== -->
     
     <!-- 左上角导航链接：返回CoolAI主页（默认显示房子图标，书签显示时变为Logo）-->
@@ -8538,7 +8544,7 @@
     <script>
         /* ===== 配置管理层 ===== */
         const CONFIG = {
-            VERSION: '2.5.2',
+            VERSION: '2.5.4',
             TONES: ['gray', 'blue', 'green', 'cream', 'night'],
             // 存储键名配置
             STORAGE_KEYS: {
@@ -8598,8 +8604,11 @@
                 tools: '实用工具'
             },
             
-            // 默认图标URL
-            DEFAULT_ICON_URL: 'https://coolai.top/wp-content/uploads/ico.png'
+            // 仅用于过滤旧版保存的占位图。
+            LEGACY_ICON_URL: 'https://coolai.top/wp-content/uploads/ico.png',
+            LIVE_ICON_TTL: 7 * 24 * 60 * 60 * 1000,
+            ICON_RECHECK: 24 * 60 * 60 * 1000,
+            ICON_CONCURRENCY: 6
         };
         
         /* ===== 工具函数层 ===== */
@@ -9167,10 +9176,6 @@
                 return this.checkLoginStatus() && this.config.syncEnabled !== false;
             }
 
-            canRefreshIcons() {
-                return this.checkLoginStatus() && this.config.canRefreshIcons === true;
-            }
-
             restEndpoint(endpoint) {
                 const base = new URL(this.getApiConfig().restUrl, location.href);
                 const path = new URL(endpoint, base);
@@ -9227,6 +9232,7 @@
             // 清除所有本地数据（完全退出时使用）
             clearAllLocalData() {
                 try {
+                    window.app?.clearLiveIcons();
                     const legacyKeys = new Set([
                         'searchHistory', 'visitStats', 'pageTheme', 'activeColorIndex', 'darkMode',
                         'searchEngine', 'bookmarksVisible', 'showCounts', 'viewMode', 'currentCategory'
@@ -9239,9 +9245,10 @@
                         }
                     }
 
-                    // 3. 清除 IndexedDB（如果使用）
+                    // 完全退出时一并清除主动刷新的本地图标。
                     if (window.indexedDB) {
                         indexedDB.deleteDatabase('coolai-db');
+                        indexedDB.deleteDatabase('coolai-icon-cache');
                     }
                     
                     return true;
@@ -9429,6 +9436,10 @@
             }
 
             async save(key, data, options = {}) {
+                if (!this.syncKeys().includes(key)) {
+                    if (!storage.set(key, data)) throw new Error('本地存储空间不足');
+                    return;
+                }
                 const { immediate = false } = options;
                 const remote = options.remote !== false && wpIntegration.canSync();
                 const stored = storage.get(key);
@@ -9459,7 +9470,7 @@
                 } = options;
                 
                 // 如果在线且优先远程
-                if (this.isOnline && preferRemote && wpIntegration.canSync()) {
+                if (this.syncKeys().includes(key) && this.isOnline && preferRemote && wpIntegration.canSync()) {
                     try {
                         const remote = await this.readRemote(key);
                         if (remote.data !== null && !storage.get(key)) {
@@ -9505,6 +9516,7 @@
             
             // 添加同步任务到队列（带防抖）
             enqueueSyncTask(task) {
+                if (!this.syncKeys().includes(task.key)) return;
                 const index = this.syncQueue.findIndex(item => item.key === task.key);
                 if (index >= 0) this.syncQueue[index] = task;
                 else this.syncQueue.push(task);
@@ -9524,35 +9536,29 @@
                 return this.running;
             }
 
+            // 其他标签页可能在断网、退避或等待响应期间更新共享的本地记录。
+            refreshQueueHead(task) {
+                const record = storage.get(task.key);
+                if (!record?.pending || record.userId !== this.userId) {
+                    this.syncQueue.shift();
+                    return false;
+                }
+                if (record.revision !== task.revision ||
+                    JSON.stringify(record.data) !== JSON.stringify(task.data)) {
+                    this.syncQueue[0] = { ...record, key: task.key, retries: 0 };
+                    return false;
+                }
+                return true;
+            }
+
             async drainQueue() {
                 while (this.isOnline && this.syncQueue.length) {
                     const task = this.syncQueue[0];
+                    if (!this.refreshQueueHead(task)) continue;
                     try {
-                        // 旧版设置不含版本号，先核对云端，只在偏好一致时补记版本。
-                        if (task.key === CONFIG.STORAGE_KEYS.SETTINGS && !task.revision) {
-                            const remote = await this.readRemote(task.key);
-                            if (this.syncQueue[0] !== task) continue;
-                            if (remote.data !== null) {
-                                const { currentCategory: localTab, ...local } = task.data;
-                                const { currentCategory: remoteTab, ...cloud } = remote.data;
-                                const matches = Object.keys(local).every(key => local[key] === cloud[key])
-                                    && Object.keys(cloud).every(key => cloud[key] === local[key]);
-                                if (!matches) throw Object.assign(new Error('云端设置已更新'), { status: 409 });
-                                this.saveLocal(task.key, local, remote.revision);
-                                this.syncQueue.shift();
-                                task.completed = true;
-                                continue;
-                            }
-                        }
                         const result = await this.syncToWordPress(task);
                         const current = this.syncQueue[0];
-                        const stored = storage.get(task.key);
-                        if (stored?.userId !== this.userId || !stored.pending ||
-                            JSON.stringify(stored.data) !== JSON.stringify(current.data)) {
-                            // 其他标签页已更新本地内容，保留新记录。
-                            this.syncQueue.shift();
-                            continue;
-                        }
+                        if (!this.refreshQueueHead(current)) continue;
                         if (current === task) {
                             this.saveLocal(task.key, task.data, result.revision);
                             this.syncQueue.shift();
@@ -9564,7 +9570,7 @@
                             this.saveLocal(current.key, current.data, result.revision, true);
                         }
                     } catch (error) {
-                        if (this.syncQueue[0] !== task) continue;
+                        if (this.syncQueue[0] !== task || !this.refreshQueueHead(task)) continue;
                         task.retries++;
                         if (error.status === 409 || task.retries >= this.maxRetries) {
                             task.error = error;
@@ -9581,6 +9587,7 @@
             }
 
             async syncToWordPress(task) {
+                if (!this.syncKeys().includes(task.key)) throw new Error('此数据只保存在本机');
                 if (!wpIntegration.checkLoginStatus()) throw new Error('请先登录');
                 const result = await wpIntegration.restRequest('/coolai/v1/sync', {
                     method: 'POST',
@@ -9596,8 +9603,8 @@
             }
 
             syncKeys() {
-                const { WEBSITES, CATEGORIES, CATEGORY_ORDER, SETTINGS } = CONFIG.STORAGE_KEYS;
-                return [WEBSITES, CATEGORIES, CATEGORY_ORDER, SETTINGS];
+                const { WEBSITES, CATEGORIES, CATEGORY_ORDER } = CONFIG.STORAGE_KEYS;
+                return [WEBSITES, CATEGORIES, CATEGORY_ORDER];
             }
 
             processOfflineQueue() {
@@ -9614,20 +9621,20 @@
             // 请求间隔控制（避免触发速率限制）
             _lastRequestTime = 0;
             _requestInterval = 500; // 请求最小间隔500ms
+            _requestSlot = Promise.resolve();
             
-            async _waitForRequestSlot() {
-                const now = Date.now();
-                const timeSinceLastRequest = now - this._lastRequestTime;
-                if (timeSinceLastRequest < this._requestInterval) {
-                    await new Promise(resolve => 
-                        setTimeout(resolve, this._requestInterval - timeSinceLastRequest)
-                    );
-                }
-                this._lastRequestTime = Date.now();
+            _waitForRequestSlot() {
+                this._requestSlot = this._requestSlot.then(async () => {
+                    const delay = this._requestInterval - (Date.now() - this._lastRequestTime);
+                    if (delay > 0) await Utils.delay(delay);
+                    this._lastRequestTime = Date.now();
+                });
+                return this._requestSlot;
             }
             
             // 从WordPress加载数据
             async readRemote(key) {
+                if (!this.syncKeys().includes(key)) throw new Error('此数据只保存在本机');
                 if (!wpIntegration.checkLoginStatus()) throw new Error('请先登录');
                 await this._waitForRequestSlot();
                 const result = await wpIntegration.restRequest('/coolai/v1/sync?key=' + encodeURIComponent(key), {
@@ -9666,6 +9673,14 @@
                 // 图标缓存：存储已加载的图标URL，避免重复加载
                 this.iconCache = new Map();
                 this.iconFailureCache = new Map();
+                this.iconReloads = new Map();
+                this.liveIcons = new Map();
+                this.iconCooldowns = new Map();
+                this.regularIcons = new Map();
+                this.iconJobs = new Map();
+                this.iconQueue = [];
+                this.activeIconTasks = 0;
+                this.iconRequests = new Set();
                 
                 // 定时器ID存储（用于清理）
                 this.timers = {
@@ -9731,9 +9746,7 @@
                 // 监听同步失败事件
                 eventBus.on('syncFailed', (data) => {
                     this.updateSyncStatusBadge('offline');
-                    const message = data.key === CONFIG.STORAGE_KEYS.SETTINGS && data.error.status === 409
-                        ? '云端设置已更新，当前设置已保存在本机'
-                        : data.error.message + '，改动已保存在本地';
+                    const message = data.error.message + '，改动已保存在本地';
                     this.showSaveNotification(message, 'error');
                 });
                 
@@ -9815,6 +9828,7 @@
                         <h3 style="margin: 0 0 16px; font-size: 18px; color: #333; display: flex; align-items: center; gap: 8px;">
                             🔄 数据同步
                         </h3>
+                        <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#555;">仅同步书签、分类和排序。个性化设置只保存在此浏览器中。</p>
                         
                         <div style="background: #f8f9fa; border-radius: 10px; padding: 14px; margin-bottom: 20px;">
                             <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
@@ -9899,7 +9913,7 @@
                             throw new Error('云端备份不完整，请检查书签、分类和排序');
                         }
                         this.applyCloudSnapshot(snapshot);
-                        this.showSaveNotification('已从云端恢复数据', 'success');
+                        this.showSaveNotification('已从云端恢复书签、分类和排序', 'success');
                         return;
                     }
                     if (mode === 'merge') {
@@ -9918,7 +9932,7 @@
                             immediate: true, revision: snapshot[key].revision
                         });
                     }
-                    this.showSaveNotification(mode === 'merge' ? '智能合并完成！' : '已将本地数据上传到云端', 'success');
+                    this.showSaveNotification(mode === 'merge' ? '智能合并完成！' : '已将书签、分类和排序上传到云端', 'success');
                 } catch (error) {
                     console.error('同步失败:', error);
                     this.showSaveNotification('同步失败：' + error.message, 'error');
@@ -9965,7 +9979,7 @@
                 const previous = new Map();
                 try {
                     for (const [key, record] of Object.entries(snapshot)) {
-                        if (record.data === null) continue;
+                        if (!dataSync.syncKeys().includes(key) || record.data === null) continue;
                         const name = storage.prefix + key;
                         previous.set(name, localStorage.getItem(name));
                         dataSync.saveLocal(key, record.data, record.revision);
@@ -10020,6 +10034,7 @@
 
             // 初始化应用：加载设置、绑定事件、更新界面
             async init() {
+                await this.loadLiveIcons();
                 await this.loadSettings();     // 从本地存储加载用户设置（等待完成）
                 this.reconcileCategoriesFromWebsites();
                 
@@ -10034,11 +10049,20 @@
                 // 为所有分类标签绑定右键菜单（包括默认分类和自定义分类）
                 this.bindAllCategoryContextMenus();
                 
-                this.updateUI();         // 更新用户界面
-                
+                // updateUI 显示收藏区时会触发首次渲染，先恢复成功加载过的图标。
                 this.loadIconCache();
-                this.loadIconFailureCache();
-                this.renderWebsites();   // 渲染网站列表
+                window.addEventListener('online', () => {
+                    if (this.iconFailureCache.size) {
+                        this.iconFailureCache.clear();
+                        this.scheduleIconLoad();
+                    }
+                });
+                window.addEventListener('storage', event => {
+                    if (event.key === 'coolai_icon_cache' && event.newValue) {
+                        this.applyIconCacheChanges(event.oldValue, event.newValue);
+                    }
+                });
+                this.updateUI();
                 this.setupKeyboardShortcuts(); // 设置快捷键
                 
                 this.setupBackToTop();   // 设置回到顶部
@@ -10051,25 +10075,6 @@
                     console.error('异步加载网站数据失败:', error);
                     this.showSaveNotification(error.message + '，已保留本地数据', 'error');
                 });
-                
-                // 📥 加载持久化的图标缓存
-
-                
-                // 🎯 创建图标缓存保存的防抖函数（避免频繁写入）
-                let saveIconCacheTimer = null;
-                this.debounceSaveIconCache = () => {
-                    if (saveIconCacheTimer) clearTimeout(saveIconCacheTimer);
-                    saveIconCacheTimer = setTimeout(() => {
-                        this.saveIconCache();
-                    }, 2000);
-                };
-                let saveIconFailureTimer = null;
-                this.debounceSaveIconFailureCache = () => {
-                    if (saveIconFailureTimer) clearTimeout(saveIconFailureTimer);
-                    saveIconFailureTimer = setTimeout(() => {
-                        this.saveIconFailureCache();
-                    }, 2000);
-                };
                 
                 // 延迟显示拖拽提示（首次使用）
                 this.timers.dragHint = timerManager.setTimeout(() => {
@@ -10116,7 +10121,7 @@
                     `;
                     offlineBanner.innerHTML = `
                         <span style="margin-right: 8px;">📡</span>
-                        <span>网络连接已断开，数据将在恢复连接后自动同步</span>
+                        <span>网络连接已断开，恢复后将自动同步书签、分类和排序</span>
                     `;
                     document.body.appendChild(offlineBanner);
                     logger.warn('🔴 网络离线');
@@ -12346,7 +12351,7 @@
                             <div class="card-menu-container-compact">
                                 <button class="card-menu-trigger-compact" onclick="event.stopPropagation(); const menu = this.parentElement; menu.classList.toggle('menu-open'); if(!menu.classList.contains('menu-open')){menu.classList.remove('menu-active');}">⋮</button>
                                 <div class="card-menu-actions-compact">
-                                    ${wpIntegration.canRefreshIcons() ? `<button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" data-tooltip="刷新图标" onclick="event.stopPropagation(); app.refreshWebsiteIcon('${this.escapeJsString(item.id)}', '${this.escapeJsString(item.url)}', this);">🔄</button>` : ''}
+                                    <button class="card-action-btn-compact" data-action="refresh-icon" data-website-id="${this.escapeHtml(item.id)}" data-url="${this.escapeHtml(item.url)}" ${this.iconRefreshDisabled(this.extractIconDomain(item.url)) ? 'disabled' : ''} data-tooltip="刷新图标" aria-label="刷新图标">🔄</button>
                                     <button class="card-action-btn-compact" data-action="delete" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="删除" onclick="event.stopPropagation(); app.deleteWebsiteFromFolder('${this.escapeJsString(folderId)}', '${this.escapeJsString(item.id)}');">🗑️</button>
                                     <button class="card-action-btn-compact" data-action="edit" data-website-id="${this.escapeHtml(item.id)}" data-tooltip="修改" onclick="event.stopPropagation(); app.editWebsite('${this.escapeJsString(item.id)}');">✏️</button>
                                     <button class="card-action-btn-compact" data-action="copy" data-url="${this.escapeHtml(item.url)}" data-tooltip="复制" onclick="event.stopPropagation(); app.copyWebsiteUrl('${this.escapeJsString(item.url)}');">📋</button>
@@ -12357,6 +12362,7 @@
                 });
                 
                 grid.innerHTML = html;
+                this.scheduleIconLoad();
                 
                 // 初始化文件夹内卡片的 Tippy.js 提示
                 this.initTooltips();
@@ -14301,9 +14307,6 @@
                 const categoryIds = home ? [] : single && orderedIds.includes(this.state.currentCategory)
                     ? [this.state.currentCategory] : orderedIds;
                 const searchMatches = localSearchQuery ? this.getLocalSearchMatches(localSearchQuery) : null;
-                const allWebsites = categoryIds.flatMap(categoryId => searchMatches ? (searchMatches.results[categoryId] || []) : (websites[categoryId] || []));
-                this.logCacheStats(allWebsites);
-
                 let html = '<div class="webstack-page">';
                 if (home) {
                     html += this.renderDeskPanel();
@@ -14391,6 +14394,7 @@
                 html += '</div>';
 
                 document.getElementById('websitesContainer').innerHTML = html;
+                this.scheduleIconLoad();
                 
                 document.querySelector('.desk-frequent .workspace-add')?.addEventListener('click', () => this.openModal('addWebsiteModal'));
                 document.querySelectorAll('.desk-links a').forEach(link => {
@@ -14416,11 +14420,6 @@
                 // 初始化 Tippy.js 美化提示
                 this.initTooltips();
                 
-                // 为所有favicon图片绑定错误处理
-                this.bindFaviconErrorHandlers();
-                
-                // 📊 输出缓存统计
-                logger.debug(`🚀 图标缓存: ${this.iconCache.size}个域名已缓存`);
             }
 
             renderDeskPin(id) {
@@ -14640,7 +14639,7 @@
                     ? this.renderDeskPin(website.id) : '';
                 const visitCount = this.getVisitCount(website.id);
                 const visitBadge = visitCount > 0 && !batchMode ? `<div class="visit-badge">访问${visitCount}次</div>` : '';
-                const actionPrefix = `app.setCurrentCategorySilently('${this.escapeJsString(categoryId)}');`;
+                const actionPrefix = `if (event.target.closest('[data-action]')) return; app.setCurrentCategorySilently('${this.escapeJsString(categoryId)}');`;
 
                 return `
                     <a href="${batchMode ? 'javascript:void(0)' : this.escapeHtml(website.url)}"
@@ -14658,7 +14657,7 @@
                         <div class="${menuContainerClass}">
                             <button class="${menuTriggerClass}">⋮</button>
                             <div class="${menuActionsClass}">
-                                ${wpIntegration.canRefreshIcons() ? `<button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="refresh-icon" data-website-id="${this.escapeHtml(website.id)}" data-url="${this.escapeHtml(website.url)}" data-tooltip="刷新图标">🔄</button>` : ''}
+                                <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="refresh-icon" data-website-id="${this.escapeHtml(website.id)}" data-url="${this.escapeHtml(website.url)}" ${this.iconRefreshDisabled(this.extractIconDomain(website.url)) ? 'disabled' : ''} data-tooltip="刷新图标" aria-label="刷新图标">🔄</button>
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="delete" data-website-id="${this.escapeHtml(website.id)}" data-tooltip="删除">🗑️</button>
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="edit" data-website-id="${this.escapeHtml(website.id)}" data-tooltip="修改">✏️</button>
                                 <button class="${actionBtnClass}" data-category-id="${this.escapeHtml(categoryId)}" data-action="copy" data-url="${this.escapeHtml(website.url)}" data-tooltip="复制">📋</button>
@@ -14682,113 +14681,58 @@
                 `;
             }
             
-            // � 统计并输出缓存命中率
-            logCacheStats(websites) {
-                let hits = 0, misses = 0;
-                const check = (ws) => {
-                    if (ws.type === 'folder') {
-                        if (ws.items) ws.items.forEach(check);
-                    } else if (ws.faviconUrl && ws.iconType === 'favicon') {
-                        this.iconCache.has(this.extractDomain(ws.url)) ? hits++ : misses++;
-                    }
-                };
-                websites.forEach(check);
-                const total = hits + misses;
-                if (total > 0) {
-                    const rate = ((hits/total)*100).toFixed(1);
-                    logger.info(`🚀 图标缓存: ${hits}/${total} (${rate}% 命中${misses > 0 ? ', ' + misses + '个需加载' : ''})`);
-                }
-            }
-            
-            // 保存图标缓存到localStorage（持久化）
-            saveIconCache() {
-                try {
-                    const cache = {};
-                    this.iconCache.forEach((url, domain) => {
-                        cache[this.normalizeIconDomain(domain)] = url;
-                    });
-                    localStorage.setItem('coolai_icon_cache', JSON.stringify(cache));
-                    logger.debug(`💾 图标缓存已保存: ${Object.keys(cache).length}个域名`);
-                } catch (e) {
-                    logger.warn('保存图标缓存失败:', e);
-                }
-            }
-            
-            // 📥 从localStorage加载图标缓存
+            // 只读取旧版 URL 和后台上传通知。图片本体独立保存，不写入书签。
             loadIconCache() {
                 try {
                     const cache = JSON.parse(localStorage.getItem('coolai_icon_cache') || '{}');
-                    let loaded = 0;
                     Object.entries(cache).forEach(([domain, url]) => {
+                        if (typeof url !== 'string' || url.startsWith('blob:') || this.isOldPlaceholder(url)) return;
                         this.iconCache.set(this.normalizeIconDomain(domain), url);
-                        loaded++;
                     });
-                    if (loaded > 0) {
-                        logger.info(`📥 已加载图标缓存: ${loaded}个域名`);
-                    }
                 } catch (e) {
                     logger.warn('加载图标缓存失败:', e);
                 }
             }
 
-            getDefaultIconUrl() {
-                return 'https://coolai.top/wp-content/uploads/ico.png';
+            // 后台手动上传或清理时重新核对对应图标，不影响用户主动刷新的七天覆盖。
+            applyIconCacheChanges(oldValue, newValue) {
+                let previous, next;
+                try {
+                    previous = JSON.parse(oldValue || '{}') || {};
+                    next = JSON.parse(newValue || '{}') || {};
+                } catch {
+                    return;
+                }
+                for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+                    if (previous[key] === next[key]) continue;
+                    const domain = this.normalizeIconDomain(key);
+                    if (typeof next[key] === 'string') this.iconCache.set(domain, next[key]);
+                    else this.iconCache.delete(domain);
+                    this.iconFailureCache.delete(domain);
+                    const job = this.iconJobs.get(domain);
+                    if (job) clearTimeout(job.retryTimer);
+                    this.iconJobs.delete(domain);
+                    const entry = this.regularIcons.get(domain);
+                    if (entry) entry.updatedAt = 0;
+                }
+                this.scheduleIconLoad();
+            }
+
+            isOldPlaceholder(url) {
+                return typeof url === 'string' && url.split(/[?#]/)[0] === CONFIG.LEGACY_ICON_URL;
+            }
+
+            renderIconLetter(domain, name, automatic = true) {
+                const letter = Array.from(String(name || '').trim() || domain || '?')[0].toUpperCase();
+                let hue = 0;
+                for (const char of domain || letter) hue = (hue * 31 + char.codePointAt(0)) % 360;
+                return `<span class="icon-letter" data-managed-icon="true" ${automatic ? 'data-auto-icon="true"' : ''} data-domain="${this.escapeHtml(domain)}"
+                              data-name="${this.escapeHtml(name)}" style="background:hsl(${hue},65%,91%);color:hsl(${hue},45%,27%)">${this.escapeHtml(letter)}</span>`;
             }
 
             hasRecentIconFailure(domain) {
-                if (!domain) return false;
-                const normalized = this.normalizeIconDomain(domain);
-                const failedAt = Number(this.iconFailureCache.get(normalized) || 0);
-                if (!failedAt) return false;
-                const ttl = 30 * 60 * 1000;
-                if (Date.now() - failedAt > ttl) {
-                    this.iconFailureCache.delete(normalized);
-                    this.debounceSaveIconFailureCache?.();
-                    return false;
-                }
-                return true;
-            }
-
-            markIconFailure(domain) {
-                if (!domain) return;
-                this.iconFailureCache.set(this.normalizeIconDomain(domain), Date.now());
-                this.iconCache.delete(this.normalizeIconDomain(domain));
-                this.debounceSaveIconCache?.();
-                this.debounceSaveIconFailureCache?.();
-            }
-
-            clearIconFailure(domain) {
-                if (!domain) return;
-                if (this.iconFailureCache.delete(this.normalizeIconDomain(domain))) {
-                    this.debounceSaveIconFailureCache?.();
-                }
-            }
-
-            saveIconFailureCache() {
-                try {
-                    const cache = {};
-                    this.iconFailureCache.forEach((timestamp, domain) => {
-                        cache[domain] = timestamp;
-                    });
-                    localStorage.setItem('coolai_icon_failures', JSON.stringify(cache));
-                } catch (e) {
-                    logger.warn('保存图标失败缓存失败:', e);
-                }
-            }
-
-            loadIconFailureCache() {
-                try {
-                    const cache = JSON.parse(localStorage.getItem('coolai_icon_failures') || '{}');
-                    const now = Date.now();
-                    const ttl = 30 * 60 * 1000;
-                    Object.entries(cache).forEach(([domain, timestamp]) => {
-                        if (now - Number(timestamp) <= ttl) {
-                            this.iconFailureCache.set(domain, Number(timestamp));
-                        }
-                    });
-                } catch (e) {
-                    logger.warn('加载图标失败缓存失败:', e);
-                }
+                // 仅短暂抑制本页重复渲染触发的请求，重新打开页面可立即恢复。
+                return Date.now() - (this.iconFailureCache.get(domain) || 0) < 60000;
             }
 
             normalizeIconDomain(domain) {
@@ -14852,74 +14796,293 @@
                     domains.push(normalized.slice(4));
                 }
 
-                const urls = [];
+                const urls = new Set();
                 domains.forEach(item => {
-                    [
-                        this.safeFaviconFileName(item),
-                        this.legacyFaviconFileName(item),
-                        `${item}.png`
-                    ].forEach(file => {
-                        const url = `${base}${file}`;
-                        if (!urls.includes(url)) urls.push(url);
-                    });
+                    const files = new Set([this.safeFaviconFileName(item), this.legacyFaviconFileName(item)]);
+                    // 同名旧 PNG 与刷新后的自动副本可以共存。
+                    for (const file of files) urls.add(base + file.slice(0, -4) + '.auto.png');
+                    for (const file of files) urls.add(base + file);
                 });
 
-                const apiUrl = this.getFaviconUrl(normalized);
-                if (apiUrl && !urls.includes(apiUrl)) urls.push(apiUrl);
-                return urls;
+                urls.add(this.getFaviconUrl(normalized));
+                return Array.from(urls);
             }
 
-            getPreferredFaviconUrl(domain) {
-                const normalized = this.normalizeIconDomain(domain);
-                const cached = this.iconCache.get(normalized);
-                if (cached && cached !== this.getDefaultIconUrl()) {
-                    return { url: cached, cached: true };
+            scheduleIconLoad() {
+                if (this.iconFrame || this.clearingLocalData) return;
+                this.iconFrame = requestAnimationFrame(() => {
+                    this.iconFrame = null;
+                    const batch = new Map();
+                    for (const node of document.querySelectorAll('[data-auto-icon="true"]')) {
+                        const { domain, savedIcon } = node.dataset;
+                        if (!domain || this.liveIcons.has(domain) || this.iconJobs.has(domain) ||
+                            this.hasRecentIconFailure(domain) || this.isRegularIconFresh(domain)) continue;
+                        const rect = node.getBoundingClientRect();
+                        const visible = rect.width > 0 && rect.bottom > 0 && rect.top < innerHeight;
+                        const job = batch.get(domain) || { domain, savedIcon, priority: 2 };
+                        if (visible) job.priority = 0;
+                        else if (rect.width > 0 && rect.top < 2 * innerHeight) job.priority = Math.min(job.priority, 1);
+                        batch.set(domain, job);
+                    }
+                    const jobs = [...batch.values()].sort((a, b) => a.priority - b.priority);
+                    for (const job of jobs) this.iconJobs.set(job.domain, job);
+                    if (jobs.length) this.prepareIcons(jobs);
+                });
+            }
+
+            isRegularIconFresh(domain) {
+                const entry = this.regularIcons.get(domain);
+                return entry && entry.hint === this.iconCache.get(domain) &&
+                    Date.now() >= entry.updatedAt && Date.now() - entry.updatedAt < CONFIG.ICON_RECHECK;
+            }
+
+            isCurrentIconJob(job) {
+                return !this.clearingLocalData && this.iconJobs.get(job.domain) === job && !this.liveIcons.has(job.domain);
+            }
+
+            // 索引、普通图片和主动刷新共享并发上限，手动操作及首屏优先。
+            queueIconTask(priority, run) {
+                return new Promise((resolve, reject) => {
+                    this.iconQueue.push({ priority, run, resolve, reject });
+                    this.drainIconQueue();
+                });
+            }
+
+            drainIconQueue() {
+                while (this.activeIconTasks < CONFIG.ICON_CONCURRENCY && this.iconQueue.length) {
+                    let first = 0;
+                    for (let i = 1; i < this.iconQueue.length; i++) {
+                        if (this.iconQueue[i].priority < this.iconQueue[first].priority) first = i;
+                    }
+                    const task = this.iconQueue.splice(first, 1)[0];
+                    this.activeIconTasks++;
+                    Promise.resolve().then(() => {
+                        if (this.clearingLocalData) throw new Error('正在清理本地数据');
+                        return task.run();
+                    }).then(task.resolve, task.reject).finally(() => {
+                        this.activeIconTasks--;
+                        this.drainIconQueue();
+                    });
                 }
-                return { url: this.getFaviconUrlCandidates(normalized)[0], cached: false };
             }
 
-            handleIconLoadSuccess(img, domain) {
-                const currentSrc = img?.currentSrc || img?.src || '';
-                const defaultIconUrl = this.getDefaultIconUrl();
-                if (!domain || !currentSrc || currentSrc === defaultIconUrl) return;
-                this.iconCache.set(this.normalizeIconDomain(domain), currentSrc);
-                this.clearIconFailure(domain);
-                this.debounceSaveIconCache?.();
+            async iconRequest(url, options, timeout, format) {
+                const request = new AbortController();
+                this.iconRequests.add(request);
+                const timer = setTimeout(() => request.abort(), timeout);
+                try {
+                    const response = await fetch(url, { ...options, signal: request.signal });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    if (format === 'json') return await response.json();
+                    if (Number(response.headers.get('Content-Length')) > 512 * 1024) throw new Error('图片过大');
+                    return await response.blob();
+                } finally {
+                    clearTimeout(timer);
+                    this.iconRequests.delete(request);
+                }
+            }
+
+            async fetchIconIndex(jobs) {
+                const url = wpIntegration.restEndpoint('/coolai/v1/favicon/index');
+                const result = await this.iconRequest(url, {
+                    method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ domains: jobs.map(job => job.domain) })
+                }, 7500, 'json');
+                if (!result?.icons || typeof result.icons !== 'object') throw new Error('图标索引无效');
+                return result.icons;
+            }
+
+            async prepareIcons(jobs) {
+                // 只读当前页面需要的域名。过期图片仍立刻显示，更新失败时保留原图。
+                try {
+                    await this.withIconStore('images', store => {
+                        for (const job of jobs) {
+                            const { domain } = job;
+                            if (this.regularIcons.has(domain)) continue;
+                            const read = store.get(domain);
+                            read.onsuccess = () => {
+                                const row = read.result;
+                                if (this.isCurrentIconJob(job) && this.isIconBlob(row?.blob)) {
+                                    const { updatedAt, source, hint } = row;
+                                    this.regularIcons.set(domain, { updatedAt, source, hint, url: URL.createObjectURL(row.blob) });
+                                }
+                            };
+                        }
+                    }, 'readonly');
+                } catch (error) {
+                    logger.warn('普通图标缓存不可用，继续在线加载', error);
+                }
+                const missing = [];
+                for (const job of jobs) {
+                    if (!this.isCurrentIconJob(job)) continue;
+                    if (this.regularIcons.has(job.domain)) this.replaceDomainIcons(job.domain);
+                    if (this.isRegularIconFresh(job.domain)) this.iconJobs.delete(job.domain);
+                    else missing.push(job);
+                }
+                logger.debug(`图标加载：${jobs.length} 个域名，${missing.length} 个需要联网核对`);
+                for (let i = 0; i < missing.length && !this.clearingLocalData; i += 100) {
+                    const group = missing.slice(i, i + 100);
+                    const eligible = group.filter(job => /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i.test(job.domain)
+                        && !/\.(localhost|local|internal|lan|home|arpa)$/i.test(job.domain));
+                    let index = {};
+                    if (wpIntegration.config.restUrl && eligible.length) {
+                        try {
+                            index = await this.queueIconTask(-1, () => this.fetchIconIndex(eligible));
+                        } catch (error) {
+                            logger.warn('索引暂不可用，兼容旧版静态路径', error);
+                        }
+                    }
+                    for (const job of group) {
+                        if (!this.isCurrentIconJob(job)) continue;
+                        const value = index[job.domain];
+                        job.indexed = value === null || (typeof value === 'string' && /^https?:\/\//i.test(value));
+                        job.staticUrl = job.indexed && value;
+                        this.runIconJob(job, false);
+                    }
+                }
+            }
+
+            normalIconSources(job, retry) {
+                const { domain, indexed, staticUrl, savedIcon } = job;
+                const api = this.getFaviconUrl(domain);
+                // null 表示服务器已确认无文件。只有旧版或索引故障时才逐个尝试历史文件名。
+                if (indexed) return staticUrl ? [staticUrl, api] : [api];
+                if (retry) return [api];
+                const base = this.getUploadsBaseUrl();
+                const hints = [this.iconCache.get(domain), /[?&]t=\d+/.test(savedIcon) && savedIcon].filter(url =>
+                    typeof url === 'string' && url.startsWith(base) && !this.isOldPlaceholder(url));
+                return [...new Set([...hints, ...this.getFaviconUrlCandidates(domain)])];
+            }
+
+            async downloadRegularIcon(source, retry, api) {
+                const timeout = api ? 32000 : 8500;
+                const target = new URL(source, location.href);
+                const external = target.origin !== location.origin;
+                // 管理员上传的 SVG 沿用图片标签显示，不把矢量文档转换成本域 Blob。
+                const vector = /\.svg$/i.test(target.pathname);
+                let blob;
+                try {
+                    if (!vector) blob = await this.iconRequest(source, {
+                        credentials: 'same-origin', cache: retry ? 'reload' : 'default'
+                    }, timeout);
+                } catch (error) {
+                    // 跨域 CDN 若允许图片标签但没有开放 CORS，仍可在当前页面显示。
+                    if (!external || !(error instanceof TypeError)) throw error;
+                }
+                if (blob && !this.isIconBlob(blob)) throw new Error('图标格式或大小无效');
+                const url = blob ? URL.createObjectURL(blob) : source;
+                const img = new Image();
+                let timer;
+                try {
+                    await new Promise((resolve, reject) => {
+                        timer = setTimeout(() => reject(new Error('图片加载超时')), timeout);
+                        img.onload = resolve;
+                        img.onerror = () => reject(new Error('图片解码失败'));
+                        img.src = url;
+                    });
+                    if (!img.naturalWidth || (!vector && (img.naturalWidth > 2048 || img.naturalHeight > 2048))) {
+                        throw new Error('图片尺寸无效');
+                    }
+                    return { url, blob };
+                } catch (error) {
+                    img.removeAttribute('src');
+                    if (blob) URL.revokeObjectURL(url);
+                    throw error;
+                } finally {
+                    clearTimeout(timer);
+                }
+            }
+
+            async runIconJob(job, retry) {
+                const { domain } = job;
+                const api = this.getFaviconUrl(domain);
+                for (const source of this.normalIconSources(job, retry)) {
+                    if (!this.isCurrentIconJob(job)) return;
+                    let result;
+                    try {
+                        result = await this.queueIconTask(job.priority + (retry ? 3 : 0), () => {
+                            if (!this.isCurrentIconJob(job)) return;
+                            return this.downloadRegularIcon(source, retry, source === api);
+                        });
+                    } catch (error) {
+                        logger.debug('图标请求失败', domain, error.message);
+                        continue;
+                    }
+                    if (!result || !this.isCurrentIconJob(job)) {
+                        if (result?.blob) URL.revokeObjectURL(result.url);
+                        return;
+                    }
+                    const { url, blob } = result;
+                    const previous = this.regularIcons.get(domain);
+                    const record = { domain, source, updatedAt: Date.now(), hint: this.iconCache.get(domain) };
+                    this.regularIcons.set(domain, { ...record, url });
+                    this.iconFailureCache.delete(domain);
+                    this.iconJobs.delete(domain);
+                    this.replaceDomainIcons(domain);
+                    if (previous?.url.startsWith('blob:')) URL.revokeObjectURL(previous.url);
+                    if (blob) this.saveRegularIcon({ ...record, blob });
+                    return;
+                }
+                if (!this.isCurrentIconJob(job)) return;
+                if (!retry) {
+                    // 释放并发名额，延迟后只补一次，不调用实时刷新接口。
+                    job.retryTimer = setTimeout(() => this.runIconJob(job, true), 1500 + Math.random() * 800);
+                    return;
+                }
+                this.iconJobs.delete(domain);
+                this.iconFailureCache.set(domain, Date.now());
+                if (!this.regularIcons.has(domain)) this.replaceDomainIcons(domain);
+            }
+
+            async saveRegularIcon(record) {
+                try {
+                    await this.withIconStore('images', store => {
+                        const current = store.get(record.domain);
+                        current.onsuccess = () => {
+                            if (current.result?.updatedAt > record.updatedAt || this.clearingLocalData) return;
+                            store.put(record);
+                            const count = store.count();
+                            count.onsuccess = () => {
+                                // 按写入时间淘汰最久的普通图片，不占用主动刷新的空间。
+                                let extra = count.result - 1000;
+                                if (extra <= 0) return;
+                                const cursor = store.index('updatedAt').openKeyCursor();
+                                cursor.onsuccess = () => {
+                                    if (!cursor.result || extra-- <= 0) return;
+                                    store.delete(cursor.result.primaryKey);
+                                    cursor.result.continue();
+                                };
+                            };
+                        };
+                    });
+                } catch (error) {
+                    logger.warn('普通图标仅在当前页可用', error);
+                }
             }
 
             handleIconLoadError(img, domain) {
-                if (!img) return;
-                const fallbackUrl = this.getDefaultIconUrl();
-                if (img.src === fallbackUrl) {
-                    img.onerror = null;
-                    const fallback = document.createElement('span');
-                    fallback.className = 'icon-letter';
-                    fallback.textContent = Array.from(img.alt.trim() || domain || '?')[0].toUpperCase();
-                    img.replaceWith(fallback);
+                if (!img?.isConnected) return;
+                const live = this.liveIcons.get(domain);
+                if (live?.url === img.src) {
+                    this.removeLiveIcon(domain, live);
+                    this.renderUpdatedIcons();
                     return;
                 }
-
-                if (img.dataset.favicon === 'true') {
-                    // 缓存失效后按原顺序尝试其他来源，每个地址只尝试一次。
-                    const candidates = this.getFaviconUrlCandidates(domain);
-                    if (img.dataset.cached === 'true') {
-                        img.dataset.failedCache = img.src.split('?')[0];
-                        delete img.dataset.cached;
-                    }
-                    // 记录本张图片的进度，避免浏览器规范化地址后重复请求。
-                    let index = Number(img.dataset.candidateIndex ?? -1) + 1;
-                    while (index < candidates.length && candidates[index].split('?')[0] === img.dataset.failedCache) {
-                        index++;
-                    }
-                    const next = candidates[index];
-                    if (next && next !== fallbackUrl) {
-                        img.dataset.candidateIndex = String(index);
-                        img.src = next;
-                        return;
-                    }
-                    this.markIconFailure(domain);
+                const entry = this.regularIcons.get(domain);
+                if (entry?.url === img.src && img.dataset.autoIcon) {
+                    this.regularIcons.delete(domain);
+                    if (entry.url.startsWith('blob:')) URL.revokeObjectURL(entry.url);
+                    this.withIconStore('images', store => {
+                        const read = store.get(domain);
+                        read.onsuccess = () => {
+                            if (read.result?.updatedAt === entry.updatedAt) store.delete(domain);
+                        };
+                    }).catch(() => {}).finally(() => this.scheduleIconLoad());
+                    this.replaceDomainIcons(domain);
+                    return;
                 }
-                img.src = fallbackUrl;
+                img.outerHTML = this.renderIconLetter(domain, img.alt, !!img.dataset.autoIcon);
             }
 
             buildWebsiteTooltipContent(website) {
@@ -15113,55 +15276,6 @@
                 
             }
             
-            // 绑定favicon错误处理（简化版，WordPress代理已处理多服务备份）
-            bindFaviconErrorHandlers() {
-                const defaultIconUrl = this.getDefaultIconUrl();
-                const images = document.querySelectorAll('.website-icon img, .website-icon-compact img');
-                
-                images.forEach(img => {
-                    if (img.dataset.managedIcon === 'true' || img.dataset.legacyIconBound === 'true') {
-                        return;
-                    }
-                    img.dataset.legacyIconBound = 'true';
-                    
-                    // 添加新的错误监听器
-                    img.addEventListener('error', function() {
-                        // 如果当前是静态URL，尝试切换到API URL
-                        const currentSrc = this.src;
-                        const domain = this.dataset.domain;
-                        
-                        if (domain && currentSrc.includes('/wp-content/uploads/coolai_favicons/')) {
-                            // 静态文件加载失败，切换到API URL
-                            if (window.wpConfig && window.wpConfig.restUrl) {
-                                this.src = wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain));
-                                return;
-                            }
-                        }
-                        
-                        // WordPress代理失败，显示默认图标或首字母
-                        const siteName = this.alt || '';
-                        
-                        // 如果还没换成默认图标，先尝试默认图标
-                        if (this.src !== defaultIconUrl && defaultIconUrl) {
-                            this.src = defaultIconUrl;
-                            return;
-                        }
-                        
-                        // 默认图标也失败，生成首字母图标
-                        const firstChar = (siteName || domain).charAt(0).toUpperCase() || '?';
-                        this.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-                        this.style.display = 'flex';
-                        this.style.alignItems = 'center';
-                        this.style.justifyContent = 'center';
-                        this.style.color = 'white';
-                        this.style.fontSize = '24px';
-                        this.style.fontWeight = 'bold';
-                        this.innerHTML = `<span style="pointer-events: none;">${firstChar}</span>`;
-                        this.onerror = null; // 防止无限循环
-                    });
-                });
-            }
-
             // 模态框
             openModal(modalId) {
                 const modal = document.getElementById(modalId);
@@ -16806,9 +16920,10 @@
                         name: websiteInfo.title || new URL(url).hostname,
                         url: url,
                         desc: websiteInfo.description || '',
-                        icon: websiteInfo.icon || '',
+                        icon: websiteInfo.iconFallback || '',
+                        faviconUrl: websiteInfo.icon || this.getFaviconUrl(this.extractIconDomain(url)),
                         category: categoryId,
-                        iconType: 'website'
+                        iconType: 'favicon'
                     };
                     
                     // 添加到分类
@@ -16898,6 +17013,10 @@
                             const action = actionBtn.dataset.action;
                             const websiteId = actionBtn.dataset.websiteId;
                             const url = actionBtn.dataset.url;
+                            if (action === 'refresh-icon') {
+                                this.refreshWebsiteIcon(url);
+                                return;
+                            }
                             const categoryId = actionBtn.dataset.categoryId || actionBtn.closest('[data-category-id]')?.dataset.categoryId;
                             if (categoryId) {
                                 this.setCurrentCategorySilently(categoryId);
@@ -16910,8 +17029,6 @@
                                 this.editWebsite(websiteId);
                             } else if (action === 'delete') {
                                 this.deleteWebsite(websiteId);
-                            } else if (action === 'refresh-icon') {
-                                this.refreshWebsiteIcon(websiteId, url, actionBtn);
                             }
                         }
                     });
@@ -17077,86 +17194,233 @@
                 }
             }
             
-            // 刷新网站图标
-            async refreshWebsiteIcon(websiteId, url, button) {
-                // 提取域名
-                const domain = this.extractDomain(url);
-                if (!domain) {
-                    this.showSaveNotification('无效的网址');
-                    return;
-                }
-                
-                if (!wpIntegration.canRefreshIcons()) {
-                    this.showSaveNotification('仅管理员可刷新共享图标', 'error');
-                    return;
-                }
-                
-                // 显示加载状态
-                const originalText = button?.textContent;
-                if (button) {
-                    button.textContent = '⏳';
-                    button.disabled = true;
-                }
-                
+            renderUpdatedIcons() {
+                this.renderWebsites();
+                // 展开的文件夹独立挂载到 body。
+                const folderId = document.querySelector('.folder-expanded')?.dataset.folderId;
+                if (folderId) this.renderFolderItems(folderId);
+            }
+
+            // IndexedDB 只保存图片本体。blob: 地址仅在当前页面有效。
+            withLiveIconStore(action) {
+                return this.withIconStore('liveIcons', action);
+            }
+
+            // 普通图标使用独立数据库，保留原有七天覆盖记录，回退 2.5.2 仍可读取。
+            withIconStore(name, action, mode = 'readwrite') {
+                return new Promise((resolve, reject) => {
+                    const open = indexedDB.open(name === 'liveIcons' ? 'coolai-db' : 'coolai-icon-cache', 1);
+                    let blocked = false;
+                    open.onupgradeneeded = () => {
+                        const store = open.result.createObjectStore(name, { keyPath: 'domain' });
+                        if (name === 'images') store.createIndex('updatedAt', 'updatedAt');
+                    };
+                    const unavailable = () => {
+                        blocked = true;
+                        reject(new Error('图标存储暂不可用'));
+                    };
+                    const timer = setTimeout(unavailable, 2500);
+                    open.onerror = open.onblocked = unavailable;
+                    open.onsuccess = () => {
+                        clearTimeout(timer);
+                        const db = open.result;
+                        try {
+                            if (blocked) return;
+                            if (this.clearingLocalData) throw new Error('正在清理本地数据');
+                            const tx = db.transaction(name, mode);
+                            tx.oncomplete = () => resolve();
+                            tx.onabort = () => reject(tx.error);
+                            action(tx.objectStore(name));
+                        } catch (error) {
+                            reject(error);
+                        } finally {
+                            db.close();
+                        }
+                    };
+                });
+            }
+
+            isIconBlob(blob) {
+                return blob instanceof Blob && blob.size > 0 && blob.size <= 512 * 1024 &&
+                    /^image\/(png|jpe?g|gif|webp|x-icon|vnd\.microsoft\.icon)$/i.test(blob.type);
+            }
+
+            async loadLiveIcons() {
                 try {
-                    const result = await wpIntegration.restRequest(
-                        '/coolai/v1/favicon?domain=' + encodeURIComponent(domain) + '&refresh=true',
-                        { cache: 'no-store' }
-                    );
-                    if (!result.success) throw new Error('图标刷新失败');
-                    this.clearIconFailure(domain);
-                    // 更新所有相同域名的卡片，避免只刷新当前这一张。
-                    const timestamp = Date.now();
-                    const iconUrl = result.url || this.getFaviconUrl(domain);
-                    const freshIconUrl = iconUrl + (iconUrl.includes('?') ? '&' : '?') + 't=' + timestamp;
-                    let updatedCount = 0;
-
-                    Object.values(this.state.websites || {}).forEach(websites => {
-                        (websites || []).forEach(website => {
-                            if (website.type === 'folder' && Array.isArray(website.items)) {
-                                website.items.forEach(item => {
-                                    if (this.extractDomain(item.url) === domain) {
-                                        item.faviconUrl = freshIconUrl;
-                                        item.iconType = 'favicon';
-                                        updatedCount += 1;
-                                    }
-                                });
-                                return;
+                    await this.withLiveIconStore(store => {
+                        const cursor = store.openCursor();
+                        cursor.onsuccess = () => {
+                            const row = cursor.result;
+                            if (!row || this.clearingLocalData) return;
+                            const { domain, updatedAt, blob } = row.value;
+                            const age = Date.now() - updatedAt;
+                            if (typeof domain === 'string' && Number.isFinite(updatedAt) &&
+                                age >= 0 && age < CONFIG.LIVE_ICON_TTL && this.isIconBlob(blob)) {
+                                this.installLiveIcon(domain, URL.createObjectURL(blob), updatedAt);
+                            } else {
+                                row.delete();
                             }
-
-                            if (this.extractDomain(website.url) === domain) {
-                                website.faviconUrl = freshIconUrl;
-                                website.iconType = 'favicon';
-                                updatedCount += 1;
-                            }
-                        });
+                            row.continue();
+                        };
                     });
-
-                    this.iconCache.set(this.normalizeIconDomain(domain), freshIconUrl);
-                    this.debounceSaveIconCache?.();
-                    
-                    // 保存更新
-                    await this.saveWebsites();
-                    
-                    // 确保分类UI正确显示
-                    this.updateCategoryUI();
-                    
-                    // 重新渲染全部可见卡片
-                    this.renderWebsites();
-                    
-                    this.showSaveNotification(result.manual ? '已保留手动上传的图标' :
-                        '图标已更新，已刷新 ' + updatedCount + ' 个同域名卡片');
                 } catch (error) {
-                    console.error('刷新图标失败:', error);
-                    this.showSaveNotification(error.message || '刷新失败，请重试', 'error');
-                } finally {
-                    if (button) {
-                        button.textContent = originalText;
-                        button.disabled = false;
+                    logger.warn('无法读取本地图标，将按普通流程加载', error);
+                }
+            }
+
+            installLiveIcon(domain, url, updatedAt) {
+                const job = this.iconJobs.get(domain);
+                if (job) clearTimeout(job.retryTimer);
+                this.iconJobs.delete(domain);
+                const previous = this.liveIcons.get(domain);
+                if (previous) {
+                    clearTimeout(previous.timer);
+                    URL.revokeObjectURL(previous.url);
+                }
+                const entry = { url, updatedAt };
+                this.liveIcons.set(domain, entry);
+                entry.timer = setTimeout(() => {
+                    this.removeLiveIcon(domain, entry);
+                    this.renderUpdatedIcons();
+                }, Math.max(0, updatedAt + CONFIG.LIVE_ICON_TTL - Date.now()));
+            }
+
+            removeLiveIcon(domain, entry) {
+                clearTimeout(entry.timer);
+                URL.revokeObjectURL(entry.url);
+                this.liveIcons.delete(domain);
+                // 另一标签页可能已经更新，不能删除它的新图。
+                this.withLiveIconStore(store => {
+                    const read = store.get(domain);
+                    read.onsuccess = () => {
+                        if (read.result?.updatedAt === entry.updatedAt) store.delete(domain);
+                    };
+                }).catch(error => logger.warn('清理本地图标失败', error));
+            }
+
+            clearLiveIcons() {
+                this.clearingLocalData = true;
+                cancelAnimationFrame(this.iconFrame);
+                for (const request of this.iconRequests) request.abort();
+                for (const job of this.iconJobs.values()) clearTimeout(job.retryTimer);
+                this.iconJobs.clear();
+                for (const entry of this.regularIcons.values()) URL.revokeObjectURL(entry.url);
+                this.regularIcons.clear();
+                for (const request of this.iconReloads.values()) request.abort();
+                for (const entry of this.liveIcons.values()) {
+                    clearTimeout(entry.timer);
+                    URL.revokeObjectURL(entry.url);
+                }
+                this.liveIcons.clear();
+                this.iconReloads.clear();
+                this.iconCooldowns.clear();
+            }
+
+            iconRefreshDisabled(domain) {
+                return this.iconReloads.has(domain) || this.iconCooldowns.get(domain) > Date.now();
+            }
+
+            updateIconRefreshButtons(domain) {
+                for (const button of document.querySelectorAll('[data-action="refresh-icon"]')) {
+                    if (this.extractIconDomain(button.dataset.url) === domain) {
+                        button.disabled = this.iconRefreshDisabled(domain);
                     }
                 }
             }
-            
+
+            replaceDomainIcons(domain) {
+                // 只更新同域名的卡片、缩略图及已展开的文件夹，保留菜单与滚动位置。
+                const selector = '[data-managed-icon="true"][data-domain="' + CSS.escape(domain) + '"]';
+                for (const icon of document.querySelectorAll(selector)) {
+                    if (!this.liveIcons.has(domain) && !icon.dataset.autoIcon) continue;
+                    const name = icon.alt || icon.dataset.name || domain;
+                    const thumbnail = !!icon.closest('.folder-icon-item, .folder-icon-item-compact');
+                    icon.outerHTML = this.renderWebsiteIcon({ url: 'https://' + domain, name }, thumbnail);
+                }
+            }
+
+            async refreshWebsiteIcon(url) {
+                const domain = this.extractIconDomain(url);
+                if (!domain) return this.showSaveNotification('无效的网址', 'error');
+                if (!wpIntegration.config.restUrl) {
+                    return this.showSaveNotification('实时刷新需要从 WordPress 导航页打开', 'info');
+                }
+                if (this.clearingLocalData || this.iconRefreshDisabled(domain)) return;
+
+                const request = new AbortController();
+                this.iconReloads.set(domain, request);
+                let retryAt = Date.now() + 10000;
+                let previewUrl;
+                let timeout;
+                this.updateIconRefreshButtons(domain);
+                this.showSaveNotification('正在获取最新图标…', 'info');
+                try {
+                    // 一次操作只请求一次，不走会自动重试的同步接口。
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (wpIntegration.checkLoginStatus() && wpIntegration.config.nonce) {
+                        headers['X-WP-Nonce'] = wpIntegration.config.nonce;
+                    }
+                    const blob = await this.queueIconTask(-2, async () => {
+                        timeout = setTimeout(() => request.abort(), 32000);
+                        retryAt = Date.now() + 10000;
+                        const response = await fetch(wpIntegration.restEndpoint('/coolai/v1/favicon/live'), {
+                            method: 'POST', headers, body: JSON.stringify({ domain }),
+                            cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: request.signal
+                        });
+                        if (response.status === 429) {
+                            const error = await response.json().catch(() => null);
+                            const wait = Math.min(60, Math.max(1, Number(error?.data?.retry_after) || 10));
+                            retryAt = Math.max(retryAt, Date.now() + wait * 1000);
+                            this.showSaveNotification('刷新过于频繁，请稍后再试', 'info');
+                            return null;
+                        }
+                        if (!response.ok) throw new Error('HTTP ' + response.status);
+                        return response.blob();
+                    });
+                    if (!blob) return;
+                    if (!this.isIconBlob(blob)) throw new Error('图标大小或格式无效');
+
+                    // 确认浏览器能解码后才替换旧图，失败时不动现有图片和缓存。
+                    previewUrl = URL.createObjectURL(blob);
+                    const image = new Image();
+                    image.src = previewUrl;
+                    await image.decode();
+                    if (request.signal.aborted || !image.naturalWidth) throw new Error('图标加载超时或损坏');
+                    clearTimeout(timeout);
+                    const updatedAt = Date.now();
+                    let saved = true;
+                    try {
+                        await this.withLiveIconStore(store => store.put({ domain, blob, updatedAt }));
+                    } catch (error) {
+                        saved = false;
+                        logger.warn('图标仅在当前页面生效', error);
+                    }
+                    if (this.clearingLocalData) return;
+                    this.installLiveIcon(domain, previewUrl, updatedAt);
+                    previewUrl = null;
+                    this.iconFailureCache.delete(domain);
+                    this.replaceDomainIcons(domain);
+                    this.showSaveNotification(saved ? '已更新本机图标，有效期 7 天' : '已刷新，浏览器无法保存，仅本页有效', saved ? 'success' : 'info');
+                } catch (error) {
+                    if (!this.clearingLocalData) {
+                        logger.warn('实时获取图标失败', error);
+                        this.showSaveNotification('未获取到可用图标，已保留当前显示', 'info');
+                    }
+                } finally {
+                    clearTimeout(timeout);
+                    if (previewUrl) URL.revokeObjectURL(previewUrl);
+                    this.iconReloads.delete(domain);
+                    if (!this.clearingLocalData) {
+                        this.iconCooldowns.set(domain, retryAt);
+                        this.updateIconRefreshButtons(domain);
+                        setTimeout(() => {
+                            this.iconCooldowns.delete(domain);
+                            this.updateIconRefreshButtons(domain);
+                        }, Math.max(0, retryAt - Date.now()));
+                    }
+                }
+            }
+
             // 从 URL 提取域名
             extractDomain(url) {
                 try {
@@ -17995,64 +18259,30 @@
             // 书签卡片、文件夹和书桌快捷入口共用图标来源和失败处理。
             renderWebsiteIcon(website, thumbnail = false) {
                 const domain = this.extractIconDomain(website.url);
-                const favicon = website.iconType === 'favicon' && !!domain;
+                const name = website.name || website.title || '';
                 const icon = website.icon || website.iconFallback || '';
-                if (!favicon && icon && !/^https?:\/\//i.test(icon)) {
-                    return `<span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1;">${this.escapeHtml(icon)}</span>`;
+                const live = this.liveIcons.get(domain);
+                // 旧版粘贴添加保存为 website，部分历史书签只保存了代理 URL。
+                const custom = website.iconType === 'custom' || website.iconType === 'local';
+                const legacyApi = /\/coolai\/v1\/favicon(?:\?|&|$)|\/coolai_favicons\/|google\.com\/s2\/favicons/i
+                    .test(String(icon).replace(/%2f/ig, '/'));
+                const automatic = !!domain && (!icon || this.isOldPlaceholder(icon) || (!custom &&
+                    (['favicon', 'website'].includes(website.iconType) || !!website.faviconUrl || legacyApi)));
+                const identity = `data-managed-icon="true" data-domain="${this.escapeHtml(domain)}" data-name="${this.escapeHtml(name)}"`;
+                const attrs = automatic ? identity + ' data-auto-icon="true"' : identity;
+                const entry = live || (automatic && this.regularIcons.get(domain));
+                if (!entry && automatic) {
+                    if (this.hasRecentIconFailure(domain)) return this.renderIconLetter(domain, name);
+                    const hint = website.faviconUrl || (legacyApi ? icon : '');
+                    return `<span ${attrs} data-saved-icon="${this.escapeHtml(hint)}" aria-busy="true" style="display:block;width:100%;height:100%"></span>`;
                 }
-
-                const source = favicon ? this.getPreferredFaviconUrl(domain) : { url: icon || this.getDefaultIconUrl() };
-                const escapeAttribute = value => this.escapeHtml(value).replace(/"/g, '&quot;');
-                const onload = favicon ? 'onload="app.handleIconLoadSuccess(this, this.dataset.domain)"' : '';
-                return `<img src="${escapeAttribute(source.url)}" alt="${escapeAttribute(website.name)}"
-                             data-domain="${escapeAttribute(domain)}" data-managed-icon="true"
-                             data-favicon="${favicon}" data-cached="${!!source.cached}"
-                             data-candidate-index="${source.cached ? -1 : 0}" loading="lazy"
-                             style="width:100%;height:100%;object-fit:${thumbnail ? 'cover' : 'contain'};"
-                             ${onload} onerror="app.handleIconLoadError(this, this.dataset.domain)">`;
-            }
-
-            // 获取网站图标（Favicon+本地+通用策略）
-            async getWebsiteIcon(url, iconMode = 'favicon') {
-                const domain = this.extractDomain(url);
-                const localInfo = this.getLocalIcon(domain);
-                const defaultIconUrl = 'https://coolai.top/wp-content/uploads/ico.png';
-                
-                if (iconMode === 'favicon') {
-                    try {
-                        // 1. 尝试获取Favicon
-                        const faviconUrl = `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
-                        
-                        // 测试favicon是否可访问
-                        const img = new Image();
-                        await new Promise((resolve, reject) => {
-                            img.onload = resolve;
-                            img.onerror = reject;
-                            img.src = faviconUrl;
-                        });
-                        
-                        return {
-                            type: 'favicon',
-                            url: faviconUrl,
-                            fallback: localInfo.icon || defaultIconUrl
-                        };
-                    } catch (error) {
-                        // 2. Favicon获取失败，使用默认图标
-                        console.log(`Favicon加载失败(${domain})，使用默认图标`);
-                        return {
-                            type: 'favicon',
-                            url: defaultIconUrl,
-                            fallback: defaultIconUrl
-                        };
-                    }
-                } else {
-                    // 3. 直接使用本地图标或默认图标
-                    return {
-                        type: 'local',
-                        icon: localInfo.icon || defaultIconUrl,
-                        fallback: defaultIconUrl
-                    };
+                if (!entry && (!icon || this.isOldPlaceholder(icon))) return this.renderIconLetter(domain, name, automatic);
+                if (!entry && !/^https?:\/\//i.test(icon)) {
+                    return `<span ${attrs} style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;line-height:1;">${this.escapeHtml(icon)}</span>`;
                 }
+                return `<img ${attrs} src="${this.escapeHtml(entry ? entry.url : icon)}" alt="${this.escapeHtml(name)}"
+                             loading="${entry ? 'eager' : 'lazy'}" style="width:100%;height:100%;object-fit:${thumbnail ? 'cover' : 'contain'};"
+                             onerror="app.handleIconLoadError(this, this.dataset.domain)">`;
             }
 
             // ===== 数据管理 =====
@@ -18677,34 +18907,27 @@
                         sortMode: this.state.sortMode
                     };
                     
-                    // 注意：用户设置（如搜索引擎、主题）无论登录与否都应该保存到本地
-                    // 因为这是浏览器本地偏好，但只在登录时同步到云端
-                    dataSync.save(CONFIG.STORAGE_KEYS.SETTINGS, settings, {
-                        local: true,
-                        remote: wpIntegration.checkLoginStatus(), // 只在登录时同步云端
-                        immediate: false
-                    }).catch(error => {
-                        console.error('❌ 保存设置失败:', error);
-                    });
+                    // 偏好属于当前浏览器，登录状态、离线队列和云端版本均不参与保存。
+                    if (!storage.set(CONFIG.STORAGE_KEYS.SETTINGS, settings)) {
+                        throw new Error('无法保存本机设置，请检查浏览器存储空间');
+                    }
                 } catch (error) {
                     console.error('保存设置失败:', error);
+                    this.showSaveNotification('无法保存本机设置，请检查浏览器存储空间', 'error');
                 }
             }
 
             async loadSettings() {
                 try {
-                    // 策略优化：优先读取本地配置
-                    // 原因：用户刷新页面时，本地存储包含最新的状态（如当前分类），而云端可能尚未同步完成
-                    // 只有当本地没有数据（如新设备）时，才尝试从云端加载
-                    let settings = dataSync.loadLocal(CONFIG.STORAGE_KEYS.SETTINGS);
-                    
-                    if (!settings) {
-                        settings = await dataSync.load(CONFIG.STORAGE_KEYS.SETTINGS, {
-                            preferRemote: true,
-                            fallbackLocal: true
-                        });
+                    // 兼容 2.5.3 的同步记录。原键就地保存偏好，去掉仅供同步使用的版本和待上传标记。
+                    const key = CONFIG.STORAGE_KEYS.SETTINGS;
+                    const stored = storage.get(key);
+                    const wrapped = stored?.data && typeof stored.data === 'object' && !Array.isArray(stored.data);
+                    const settings = wrapped ? stored.data : stored;
+                    if (wrapped && !storage.set(key, settings)) {
+                        logger.warn('无法转换旧版设置，继续使用原有本机偏好');
                     }
-                    
+
                     if (settings) {
                         // 恢复从统一settings对象中加载的设置
                         if (settings.searchEngine) {
@@ -18857,8 +19080,7 @@
                 // 核心逻辑：直接指向我们的 API
                 // API 会自动处理：有缓存读缓存，没缓存去下载
                 if (window.wpConfig && window.wpConfig.restUrl) {
-                    // 添加时间戳参数 t=Date.now() 仅在强制刷新时需要，平时不需要，利用浏览器缓存
-                    return wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain));
+                    return wpIntegration.restEndpoint('/coolai/v1/favicon?domain=' + encodeURIComponent(domain) + '&fallback=client');
                 }
                 // 降级：如果没配置WP API，才使用外部源
                 return `https://www.google.com/s2/favicons?domain=${domain}&sz=128`;
@@ -18907,23 +19129,6 @@
         // ===== 全局错误处理 =====
         // 全局JavaScript错误捕获
         window.addEventListener('error', function(event) {
-            // 如果是图片加载错误且是favicon相关
-            if (event.target && event.target.tagName === 'IMG') {
-                const src = event.target.src;
-                const defaultIconUrl = 'https://coolai.top/wp-content/uploads/ico.png';
-                
-                // 如果是favicon加载错误
-                if (src && (src.includes('gstatic.com') || src.includes('google.com/s2/favicons'))) {
-                    // 不阻止默认行为，让onerror正常触发
-                    // 只静默控制台错误
-                    if (!src.includes(defaultIconUrl)) {
-                        // 静默处理，但不阻止onerror
-                        console.log(`Favicon加载失败，切换到默认图标: ${event.target.alt}`);
-                    }
-                    return;
-                }
-            }
-            
             // JavaScript运行时错误
             if (event.error) {
                 console.error('[CoolAI] 全局错误捕获:', {

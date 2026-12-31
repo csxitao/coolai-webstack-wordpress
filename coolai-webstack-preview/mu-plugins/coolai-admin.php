@@ -2,7 +2,7 @@
 /**
  * Plugin Name: CoolAI Admin Panel
  * Description: CoolAI 导航系统的完整后台管理面板
- * Version: 2.5.2
+ * Version: 2.5.4
  * Author: CoolAI Team
  * 
  * 功能模块：
@@ -39,7 +39,7 @@ class CoolAI_Admin_Panel {
     /**
      * 插件版本
      */
-    const VERSION = '2.5.2';
+    const VERSION = '2.5.4';
     
     /**
      * 缓存变量（单次请求内有效）
@@ -92,11 +92,12 @@ class CoolAI_Admin_Panel {
             return;
         }
         global $wpdb;
+        // 新备份只收录书签、分类和排序，保留旧版书签键名及已有备份。
         $records = $wpdb->get_results(
             "SELECT user_id, meta_key, meta_value FROM {$wpdb->usermeta}
              WHERE meta_key IN ('coolai_bookmarks_websites', 'coolai_bookmarks_categories',
-                'coolai_bookmarks_categoryOrder', 'coolai_categoryOrder', 'coolai_bookmarks_settings',
-                'coolai_bookmarks', 'coolai_websites', 'coolai_categories', 'coolai_settings', 'coolai_coolai_settings',
+                'coolai_bookmarks_categoryOrder', 'coolai_categoryOrder',
+                'coolai_bookmarks', 'coolai_websites', 'coolai_categories',
                 'coolai_user_data_websites', 'coolai_user_data_categories', 'coolai_folders')",
             ARRAY_A
         );
@@ -912,15 +913,26 @@ class CoolAI_Admin_Panel {
         // 1. 获取媒体库中手动上传的 Favicon（优先级最高）
         $media_favicons = get_posts(array(
             'post_type' => 'attachment',
-            'meta_key' => '_coolai_favicon_domain',
+            'meta_query' => array(
+                'relation' => 'OR',
+                array('key' => '_coolai_favicon_domain', 'compare' => 'EXISTS'),
+                array('key' => 'coolai_favicon_domain', 'compare' => 'EXISTS')
+            ),
             'posts_per_page' => -1,
             'post_status' => 'inherit'
         ));
         
         foreach ($media_favicons as $attachment) {
             $domain = get_post_meta($attachment->ID, '_coolai_favicon_domain', true);
+            if (!$domain) {
+                $domain = get_post_meta($attachment->ID, 'coolai_favicon_domain', true);
+            }
             if (!$domain || isset($all_domains[$domain])) {
                 continue; // 跳过空域名或重复域名
+            }
+            $manual = get_option('coolai_manual_icon_' . md5($domain), '');
+            if ($manual && is_file($favicon_dir . '/' . basename($manual))) {
+                continue;
             }
             
             $file_path = get_attached_file($attachment->ID);
@@ -955,9 +967,13 @@ class CoolAI_Admin_Panel {
             foreach ($files as $file) {
                 $filename = basename($file);
                 // 提取域名（去掉扩展名）
-                $domain = preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME));
+                $domain = str_replace('_.', '.', preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME)));
                 $manual = get_option('coolai_manual_icon_' . md5($domain), '');
                 if ($manual && $manual !== $filename && is_file($favicon_dir . '/' . basename($manual))) {
+                    continue;
+                }
+                if (!$manual && $filename !== sanitize_file_name($domain) . '.auto.png' &&
+                    is_file($favicon_dir . '/' . sanitize_file_name($domain) . '.auto.png')) {
                     continue;
                 }
                 
@@ -972,7 +988,7 @@ class CoolAI_Admin_Panel {
                 $favicons[] = array(
                     'domain' => $domain,
                     'filename' => $filename,
-                    'url' => $favicon_url . '/' . $filename,
+                    'url' => add_query_arg('t', $modified, $favicon_url . '/' . $filename),
                     'size' => $this->format_bytes($size),
                     'size_bytes' => $size,
                     'modified' => date('Y-m-d H:i:s', $modified),
@@ -1170,10 +1186,11 @@ class CoolAI_Admin_Panel {
         
         $files = $this->icon_files($favicon_dir);
         $count = 0;
+        $cleared = array();
         
         foreach ($files as $file) {
             $filename = basename($file);
-            $domain = preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME));
+            $domain = str_replace('_.', '.', preg_replace('/[.]auto$/', '', pathinfo($filename, PATHINFO_FILENAME)));
             $hash = md5($domain);
             // 早期版本没有标记文件来源，批量清理时保留这些文件。
             if (get_option('coolai_manual_icon_' . $hash) === $filename ||
@@ -1183,10 +1200,11 @@ class CoolAI_Admin_Panel {
             if (unlink($file)) {
                 delete_option('coolai_auto_icon_' . $hash);
                 wp_cache_delete('coolai_favicon_' . $hash, 'coolai_favicons');
+                $cleared[] = $filename;
                 $count++;
             }
         }
-        return array('message' => "已清理 {$count} 个自动图标，已保留手动及来源未知的文件。", 'count' => $count);
+        return array('message' => "已清理 {$count} 个自动图标，已保留手动及来源未知的文件。", 'count' => $count, 'files' => $cleared);
     }
 
     private function delete_favicon($domain) {
@@ -1198,7 +1216,7 @@ class CoolAI_Admin_Panel {
         $count = 0;
         $failed = false;
         foreach ($this->icon_files($dir) as $file) {
-            $name = pathinfo($file, PATHINFO_FILENAME);
+            $name = str_replace('_.', '.', pathinfo($file, PATHINFO_FILENAME));
             if ($name !== $domain && $name !== $domain . '.auto') {
                 continue;
             }
@@ -1318,7 +1336,7 @@ class CoolAI_Admin_Panel {
         }
         delete_option('coolai_auto_icon_' . md5($domain));
         foreach ($this->icon_files($favicon_dir) as $old) {
-            $stem = pathinfo($old, PATHINFO_FILENAME);
+            $stem = str_replace('_.', '.', pathinfo($old, PATHINFO_FILENAME));
             if (basename($old) !== $safe_filename && ($stem === $domain || $stem === $domain . '.auto')) {
                 wp_delete_file($old);
             }

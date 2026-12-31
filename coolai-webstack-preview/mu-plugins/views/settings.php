@@ -29,7 +29,7 @@ if (!defined('ABSPATH')) exit;
                                 <label>
                                     <input type="checkbox" name="enable_api" value="1" 
                                            <?php checked($settings['enable_api'], true); ?>>
-                                    允许通过 REST API 进行数据同步
+                                    允许通过 REST API 同步书签、分类和排序
                                 </label>
                                 <p class="description">
                                     API 地址: <code><?php echo rest_url('coolai/v1/'); ?></code>
@@ -102,9 +102,9 @@ if (!defined('ABSPATH')) exit;
                                 <label>
                                     <input type="checkbox" name="auto_backup" value="1" 
                                            <?php checked($settings['auto_backup'], true); ?>>
-                                    每天自动备份用户数据
+                                    每天自动备份云端书签、分类和排序
                                 </label>
-                                <p class="description">由 WP-Cron 每日备份云端书签、分类、排序和设置，数据库保留最近 7 份。实际执行时间取决于站点定时任务。</p>
+                                <p class="description">由 WP-Cron 执行，数据库保留最近 7 份。个性化设置只保存在用户浏览器中。实际执行时间取决于站点定时任务。</p>
                             </td>
                         </tr>
                         <tr>
@@ -292,7 +292,7 @@ if (!defined('ABSPATH')) exit;
 
 <script>
 function coolaiManualBackup() {
-    if (!confirm('确定要立即备份所有数据吗？')) return;
+    if (!confirm('确定要立即导出书签和统计信息吗？')) return;
     
     jQuery.ajax({
         url: coolaiAdmin.ajaxurl,
